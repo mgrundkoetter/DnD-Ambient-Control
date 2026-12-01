@@ -4,6 +4,12 @@
 
 Steuerung für die akkubetriebenen Par-Lights **Oloaxolx ZQ01248EU** (6 in 1 RGBAW+UV), als Ersatz für die Hersteller-App [„LED LAMP“](https://apps.apple.com/app/id1449109039). Gebaut für DnD-Abende: Stimmungsszenen mit Licht und passendem Sound, Gewitter mit Donner synchron zum Blitz.
 
+<p align="center">
+  <img src="docs/screenshot-color.png" width="260" align="top" alt="Szenen und Farbkreis">
+  <img src="docs/screenshot-effects.png" width="260" align="top" alt="Eingebaute Lampeneffekte">
+  <img src="docs/screenshot-ambience-de.png" width="260" align="top" alt="Atmo-Effekte, deutsche Oberfläche">
+</p>
+
 ## Funktionen
 
 - An/Aus, Helligkeit, Farbe (Farbkreis und Farbtupfer)
