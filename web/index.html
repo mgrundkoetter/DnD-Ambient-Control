@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14110f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Lampen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14110f;
+    --card: #1f1a16;
+    --card-hi: #2a231d;
+    --line: #3a3027;
+    --text: #efe6d8;
+    --muted: #a39581;
+    --gold: #d9a441;
+    --red: #d9534f;
+    --green: #6fbf73;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--bg); }
+  body {
+    margin: 0 auto; max-width: 720px;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+    background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  h1, h2 { font-family: Cinzel, Georgia, serif; font-weight: 600; letter-spacing: .04em; margin: 0; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 14px; color: var(--muted); text-transform: uppercase; margin: 28px 0 10px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+
+  /* Header */
+
+  header { display: flex; align-items: center; gap: 12px; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-right: auto; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .status.ok i { background: var(--green); }
+  .round {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: var(--card); border: 2px solid var(--line);
+    display: grid; place-items: center; transition: .2s;
+  }
+  .round svg { width: 26px; height: 26px; stroke: var(--muted); }
+  .round.on { border-color: var(--gold); box-shadow: 0 0 18px #d9a44155; }
+  .round.on svg { stroke: var(--gold); }
+  #mute { width: 48px; height: 48px; }
+  #mute svg { width: 22px; height: 22px; }
+  #mute .cross, #mute.on .waves { display: inline; }
+  #mute .waves, #mute.on .cross { display: none; }
+
+  /* Sliders */
+
+  .slider { display: grid; grid-template-columns: 84px 1fr 40px; align-items: center; gap: 12px; margin: 10px 0; }
+  .slider label { color: var(--muted); font-size: 14px; }
+  .slider output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent; margin: 0;
+    --track: linear-gradient(90deg, #3a3027, var(--gold));
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--track); }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--track); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%;
+    background: var(--text); box-shadow: 0 1px 6px #0008;
+  }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--text); }
+  #hue { --track: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  #sat { --track: linear-gradient(90deg, #fff, var(--hue-color, #f00)); }
+  #amber { --track: linear-gradient(90deg, #3a3027, #ffaa33); }
+  #cold { --track: linear-gradient(90deg, #3a3027, #f4f6ff); }
+  #volume { --track: linear-gradient(90deg, #3a3027, #8fb3d9); }
+
+  /* Scenes */
+
+  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+  .scene {
+    position: relative; aspect-ratio: 1.15; border-radius: var(--radius); padding: 10px;
+    display: flex; align-items: flex-end; text-align: left; font-weight: 600; font-size: 14px;
+    background: var(--preview); border: 2px solid transparent;
+    text-shadow: 0 1px 4px #000c; overflow: hidden;
+  }
+  .scene::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 35%, #000a); }
+  .scene span { position: relative; }
+  .scene.active { border-color: var(--gold); }
+  .scene .del {
+    position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%;
+    background: #000b; display: none; place-items: center; font-size: 15px; line-height: 1;
+  }
+  .editing .scene .del { display: grid; }
+  .scene.add { background: var(--card); border: 2px dashed var(--line); color: var(--muted); justify-content: center; align-items: center; text-shadow: none; }
+  .scene.add::before { display: none; }
+  .row-head { display: flex; align-items: baseline; justify-content: space-between; }
+  .link { background: none; color: var(--muted); font-size: 14px; padding: 4px 0; }
+
+  /* Tabs */
+
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-radius: 12px; padding: 4px; margin-top: 28px; }
+  .tabs button { padding: 10px 0; border-radius: 9px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+  .tabs button.active { background: var(--card-hi); color: var(--text); }
+  .panel { display: none; background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-top: 10px; }
+  .panel.active { display: block; }
+
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 8px; }
+  .swatch { aspect-ratio: 1; border-radius: 50%; background: var(--c); border: 2px solid #0000; }
+  .swatch.active { border-color: var(--text); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+  .chip { padding: 9px 14px; border-radius: 999px; background: var(--card-hi); font-size: 14px; border: 2px solid transparent; }
+  .chip.active { border-color: var(--gold); color: var(--gold); }
+  .group-label { font-size: 13px; color: var(--muted); }
+  .big-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px; }
+  .big-buttons .scene { aspect-ratio: 1.3; }
+  #speed-row { display: none; }
+  .panel-effect.active ~ #speed-row, .panel-ambience.active ~ #speed-row { display: grid; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Lampen</h1>
+  <div class="status" id="status"><i></i><span>verbinde …</span></div>
+  <button id="mute" class="round" aria-label="Sound an/aus">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>
+      <path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
+      <path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/>
+    </svg>
+  </button>
+  <button id="power" class="round" aria-label="An/Aus">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+  </button>
+</header>
+
+<div class="slider" style="margin-top:20px">
+  <label for="brightness">Helligkeit</label>
+  <input type="range" id="brightness" min="0" max="100">
+  <output id="brightness-out"></output>
+</div>
+<div class="slider">
+  <label for="volume">Sound</label>
+  <input type="range" id="volume" min="0" max="100">
+  <output id="volume-out"></output>
+</div>
+
+<div class="row-head">
+  <h2>Szenen</h2>
+  <button class="link" id="edit">Bearbeiten</button>
+</div>
+<div class="scenes" id="scenes"></div>
+
+<div class="tabs" id="tabs">
+  <button data-tab="color">Farbe</button>
+  <button data-tab="white">Weiß</button>
+  <button data-tab="effect">Effekte</button>
+  <button data-tab="ambience">Atmo</button>
+</div>
+
+<section class="panel panel-color" data-panel="color">
+  <div class="swatches" id="swatches"></div>
+  <div class="slider"><label for="hue">Farbton</label><input type="range" id="hue" min="0" max="359"><output></output></div>
+  <div class="slider"><label for="sat">Sättigung</label><input type="range" id="sat" min="0" max="100"><output></output></div>
+</section>
+
+<section class="panel panel-white" data-panel="white">
+  <div class="chips" id="white-presets"></div>
+  <div class="slider"><label for="amber">Amber</label><input type="range" id="amber" min="0" max="100"><output id="amber-out"></output></div>
+  <div class="slider"><label for="cold">Weiß</label><input type="range" id="cold" min="0" max="100"><output id="cold-out"></output></div>
+</section>
+
+<section class="panel panel-effect" data-panel="effect">
+  <div id="effects"></div>
+</section>
+
+<section class="panel panel-ambience" data-panel="ambience">
+  <div class="big-buttons" id="ambiences"></div>
+</section>
+
+<div class="slider panel active" id="speed-row" style="margin-top:10px">
+  <label for="speed">Tempo</label>
+  <input type="range" id="speed" min="0" max="100">
+  <output id="speed-out"></output>
+</div>
+
+<script src="sound.js"></script>
+<script>
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+let app = null;           // last server snapshot
+let tab = null;           // visible panel
+let dragging = null;      // slider under the finger, not overwritten by refreshes
+let activeScene = null;
+
+// Networking: requests run in order; sliders are throttled per key.
+// Inside the Mac app the same routes go through the native "lamp" bridge instead of HTTP.
+
+const bridge = window.webkit?.messageHandlers?.lamp;
+const transport = (method, path, body) => bridge
+  ? bridge.postMessage({ method, path, body: body ?? null }).then(JSON.parse)
+  : fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) })
+      .then(r => r.json());
+
+let queue = Promise.resolve();
+function request(method, path, body) {
+  queue = queue.then(() => transport(method, path, body).then(render)
+    .catch(() => setStatus(false, bridge ? "Fehler in der App" : "Server nicht erreichbar")));
+  return queue;
+}
+const set = payload => request("POST", "/api/set", payload);
+
+const throttle = {};
+function setThrottled(key, payload) {
+  const t = throttle[key] ??= { timer: null, pending: null };
+  if (t.timer) { t.pending = payload; return; }
+  set(payload);
+  t.timer = setInterval(() => {
+    if (t.pending) { set(t.pending); t.pending = null; }
+    else { clearInterval(t.timer); t.timer = null; }
+  }, 80);
+}
+
+// Color helpers
+
+function hsvToRgb(h, s) {
+  const f = n => { const k = (n + h / 60) % 6; return 255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); };
+  return [f(5), f(3), f(1)].map(Math.round);
+}
+function rgbToHs([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60 + 360) % 360), max ? Math.round(d / max * 100) : 0];
+}
+const css = rgb => `rgb(${rgb.join(",")})`;
+
+function whiteColor([a, w]) {
+  const amber = [255, 160, 40], cold = [240, 244, 255], sum = a + w || 1;
+  return css(amber.map((v, i) => Math.round((v * a + cold[i] * w) / sum)));
+}
+
+const NAMED = { "Rot": "#e33", "Grün": "#3c4", "Blau": "#36f", "Gelb": "#fd3", "Cyan": "#3df", "Magenta": "#e3e", "Weiß": "#f4f4f4" };
+const RAINBOW = "#e33, #f93, #fd3, #3c4, #3df, #36f, #e3e";
+function effectPreview(code) {
+  for (const g of app.effects) for (const [c, name] of g.items) if (c === code) {
+    if (name === "RGB") return `linear-gradient(135deg, #e33, #3c4, #36f)`;
+    if (name === "7 Farben") return `linear-gradient(135deg, ${RAINBOW})`;
+    const parts = name.split(" ↔ ").map(n => NAMED[n]);
+    if (parts.length === 2) return `linear-gradient(135deg, ${parts[0]}, ${parts[1]})`;
+    return g.group === "Strobe"
+      ? `repeating-linear-gradient(135deg, ${parts[0]} 0 10px, #111 10px 20px)`
+      : `radial-gradient(circle at 30% 30%, ${parts[0]}, #111)`;
+  }
+  return "#333";
+}
+const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter" };
+const AMBIENCE_PREVIEW = {
+  fire: "radial-gradient(circle at 50% 110%, #ffd257, #f26a1b 40%, #5a1205 85%)",
+  candle: "radial-gradient(circle at 50% 100%, #ffe7a3, #e8963a 45%, #3a2410 90%)",
+  lightning: "linear-gradient(160deg, #0b1030 40%, #e8ecff 48%, #0b1030 56%)",
+};
+function preview(s) {
+  if (s.kind === "color") return css(s.rgb);
+  if (s.kind === "white") return whiteColor(s.white);
+  if (s.kind === "effect") return effectPreview(s.effect);
+  return AMBIENCE_PREVIEW[s.ambience] ?? "#333";
+}
+
+// Rendering
+
+function setStatus(ok, text) {
+  $("#status").classList.toggle("ok", ok);
+  $("#status span").textContent = text;
+}
+
+function setSlider(id, value) {
+  const el = $("#" + id);
+  if (dragging === el) return;
+  el.value = value;
+  const out = el.parentElement.querySelector("output");
+  if (out) out.textContent = id === "hue" ? value + "°" : value;
+}
+
+function render(snapshot) {
+  app = snapshot;
+  const s = app.state;
+  setStatus(app.connected, app.connected ? "verbunden" : "Lampe nicht erreichbar");
+  $("#power").classList.toggle("on", s.on);
+
+  setSlider("brightness", s.brightness);
+  setSlider("speed", s.speed);
+  setSlider("amber", s.white[0]);
+  setSlider("cold", s.white[1]);
+  const [h, sat] = rgbToHs(s.rgb);
+  if (dragging?.id !== "hue" && dragging?.id !== "sat") { setSlider("hue", h); setSlider("sat", sat); }
+  document.body.style.setProperty("--hue-color", css(hsvToRgb(+$("#hue").value, 1)));
+
+  if (!tab) showTab(s.kind);
+  renderScenes();
+  $$(".swatch").forEach(el => el.classList.toggle("active", s.kind === "color" && el.dataset.rgb === s.rgb.join(",")));
+  $$("#effects .chip").forEach(el => el.classList.toggle("active", s.kind === "effect" && +el.dataset.code === s.effect));
+  $$("#ambiences .scene").forEach(el => el.classList.toggle("active", s.kind === "ambience" && el.dataset.name === s.ambience));
+  if (!$("#effects").childElementCount) renderEffects();
+}
+
+function renderScenes() {
+  const root = $("#scenes");
+  root.innerHTML = "";
+  for (const scene of app.scenes) {
+    const el = document.createElement("button");
+    el.className = "scene" + (scene.id === activeScene ? " active" : "");
+    el.style.setProperty("--preview", preview(scene.state));
+    el.innerHTML = `<span></span>${scene.builtin ? "" : '<b class="del" aria-label="Löschen">×</b>'}`;
+    el.querySelector("span").textContent = scene.name;
+    el.onclick = e => {
+      if (e.target.classList.contains("del")) {
+        if (confirm(`Szene „${scene.name}“ löschen?`)) request("DELETE", "/api/scenes/" + scene.id);
+        return;
+      }
+      activeScene = scene.id;
+      tab = null;
+      Sound.play(scene.state.sound);
+      set({ scene: scene.id });
+    };
+    root.append(el);
+  }
+  const add = document.createElement("button");
+  add.className = "scene add";
+  add.textContent = "+ Aktuelles speichern";
+  add.onclick = () => {
+    const name = prompt("Name der Szene:");
+    if (name) request("POST", "/api/scenes", { name, sound: Sound.current });
+  };
+  root.append(add);
+}
+
+function renderEffects() {
+  const root = $("#effects");
+  for (const g of app.effects) {
+    root.insertAdjacentHTML("beforeend", `<div class="group-label">${g.group}</div>`);
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    for (const [code, name] of g.items) {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.dataset.code = code;
+      b.textContent = name;
+      b.onclick = () => { activeScene = null; set({ effect: code }); };
+      chips.append(b);
+    }
+    root.append(chips);
+  }
+  const amb = $("#ambiences");
+  for (const [key, name] of Object.entries(app.ambiences)) {
+    const b = document.createElement("button");
+    b.className = "scene";
+    b.dataset.name = key;
+    b.style.setProperty("--preview", AMBIENCE_PREVIEW[key]);
+    b.innerHTML = `<span>${name}</span>`;
+    b.onclick = () => { activeScene = null; Sound.play(AMBIENCE_SOUND[key]); set({ ambience: key }); };
+    amb.append(b);
+  }
+}
+
+function showTab(name) {
+  tab = name;
+  $$("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  $$("[data-panel]").forEach(p => p.classList.toggle("active", p.dataset.panel === name));
+}
+
+// Static controls
+
+const SWATCHES = [
+  [255, 0, 0], [255, 80, 0], [255, 170, 0], [255, 255, 0], [120, 255, 0], [0, 255, 0],
+  [0, 255, 140], [0, 255, 255], [0, 110, 255], [0, 0, 255], [140, 0, 255], [255, 0, 200],
+];
+for (const rgb of SWATCHES) {
+  const b = document.createElement("button");
+  b.className = "swatch";
+  b.style.setProperty("--c", css(rgb));
+  b.dataset.rgb = rgb.join(",");
+  b.onclick = () => { activeScene = null; set({ rgb }); };
+  $("#swatches").append(b);
+}
+
+const WHITE_PRESETS = { "Kerzenwarm": [100, 0], "Warmweiß": [100, 40], "Neutral": [60, 100], "Kaltweiß": [0, 100], "Volle Kraft": [100, 100] };
+for (const [name, white] of Object.entries(WHITE_PRESETS)) {
+  const b = document.createElement("button");
+  b.className = "chip";
+  b.textContent = name;
+  b.onclick = () => { activeScene = null; set({ white }); };
+  $("#white-presets").append(b);
+}
+
+$$("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$("#power").onclick = () => {
+  const on = !app?.state.on;
+  if (!on) Sound.stop();
+  set({ on });
+};
+
+// The Mac app reports each lightning flash so thunder lands with it
+window.lampEvent = (type, flashes) => { if (type === "flash") Sound.thunder(flashes); };
+
+const mute = $("#mute");
+let soundOn = true;
+try { soundOn = localStorage.getItem("soundOn") !== "false"; } catch {}
+function applySoundOn() {
+  mute.classList.toggle("on", soundOn);
+  Sound.setMuted(!soundOn);
+}
+applySoundOn();
+mute.onclick = () => {
+  soundOn = !soundOn;
+  applySoundOn();
+  try { localStorage.setItem("soundOn", soundOn); } catch {}
+};
+
+const volume = $("#volume");
+try { volume.value = localStorage.getItem("volume") ?? 60; } catch { volume.value = 60; }
+$("#volume-out").textContent = volume.value;
+Sound.setVolume(volume.value / 100);
+volume.addEventListener("input", () => {
+  $("#volume-out").textContent = volume.value;
+  Sound.setVolume(volume.value / 100);
+  try { localStorage.setItem("volume", volume.value); } catch {}
+});
+$("#edit").onclick = () => {
+  const editing = $("#scenes").classList.toggle("editing");
+  $("#edit").textContent = editing ? "Fertig" : "Bearbeiten";
+};
+
+function bindSlider(id, toPayload, key = id) {
+  const el = $("#" + id);
+  el.addEventListener("pointerdown", () => dragging = el);
+  el.addEventListener("pointerup", () => dragging = null);
+  el.addEventListener("pointercancel", () => dragging = null);
+  el.addEventListener("input", () => {
+    const out = el.parentElement.querySelector("output");
+    if (out) out.textContent = id === "hue" ? el.value + "°" : el.value;
+    if (id !== "brightness" && id !== "speed") activeScene = null;
+    setThrottled(key, toPayload());
+  });
+}
+const colorPayload = () => {
+  document.body.style.setProperty("--hue-color", css(hsvToRgb(+$("#hue").value, 1)));
+  return { rgb: hsvToRgb(+$("#hue").value, $("#sat").value / 100) };
+};
+const whitePayload = () => ({ white: [+$("#amber").value, +$("#cold").value] });
+
+bindSlider("brightness", () => ({ brightness: +$("#brightness").value }));
+bindSlider("speed", () => ({ speed: +$("#speed").value }));
+bindSlider("hue", colorPayload, "color");
+bindSlider("sat", colorPayload, "color");
+bindSlider("amber", whitePayload, "white");
+bindSlider("cold", whitePayload, "white");
+
+request("GET", "/api/state");
+setInterval(() => { if (!dragging) request("GET", "/api/state"); }, 5000);
+</script>
+</body>
+</html>

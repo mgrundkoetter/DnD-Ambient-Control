@@ -1,0 +1,6 @@
+Lampen.app/
+macos/.build/
+__pycache__/
+scenes.json
+.DS_Store
+handbuch.pdf

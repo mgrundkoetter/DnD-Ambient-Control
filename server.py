@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Web control for the lamps. Run: python3 server.py (opens http://localhost:8765)"""
+
+import json
+import random
+import re
+import threading
+import time
+import uuid
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import lamp
+
+ROOT = Path(__file__).parent
+SCENES_FILE = ROOT / "scenes.json"
+PORT = 8765
+
+EFFECTS = [
+    {"group": "Sprung", "items": [
+        [0x87, "RGB"], [0x88, "7 Farben"]]},
+    {"group": "Verlauf", "items": [
+        [0x89, "RGB"], [0x8A, "7 Farben"], [0x92, "Rot ↔ Grün"], [0x93, "Rot ↔ Blau"], [0x94, "Grün ↔ Blau"]]},
+    {"group": "Pulsieren", "items": [
+        [0x8B, "Rot"], [0x8C, "Grün"], [0x8D, "Blau"], [0x8E, "Gelb"], [0x8F, "Cyan"], [0x90, "Magenta"], [0x91, "Weiß"]]},
+    {"group": "Strobe", "items": [
+        [0x95, "7 Farben"], [0x96, "Rot"], [0x97, "Grün"], [0x98, "Blau"], [0x99, "Gelb"], [0x9A, "Cyan"], [0x9B, "Magenta"], [0x9C, "Weiß"]]},
+]
+
+EFFECT_NAMES = {code: f"{g['group']} {name}" for g in EFFECTS for code, name in g["items"]}
+
+AMBIENCES = {"fire": "Kaminfeuer", "candle": "Kerzenschein", "lightning": "Gewitter"}
+
+BUILTIN_SCENES = [
+    ("taverne",     "Taverne",       {"kind": "white", "white": [100, 35], "brightness": 70}),
+    ("kamin",       "Kaminfeuer",    {"kind": "ambience", "ambience": "fire", "brightness": 80, "speed": 50}),
+    ("kerzen",      "Kerzenschein",  {"kind": "ambience", "ambience": "candle", "brightness": 45, "speed": 40}),
+    ("tag",         "Tageslicht",    {"kind": "white", "white": [20, 100], "brightness": 100}),
+    ("wald",        "Wald",          {"kind": "color", "rgb": [40, 160, 20], "brightness": 55}),
+    ("dungeon",     "Dungeon",       {"kind": "color", "rgb": [20, 30, 110], "brightness": 25}),
+    ("unterwasser", "Unterwasser",   {"kind": "effect", "effect": 0x94, "speed": 20, "brightness": 60}),
+    ("magie",       "Arkane Magie",  {"kind": "effect", "effect": 0x90, "speed": 35, "brightness": 70}),
+    ("gift",        "Gift & Untote", {"kind": "color", "rgb": [90, 255, 0], "brightness": 40}),
+    ("gewitter",    "Gewitter",      {"kind": "ambience", "ambience": "lightning", "brightness": 100, "speed": 50}),
+    ("kampf",       "Kampf",         {"kind": "effect", "effect": 0x8B, "speed": 65, "brightness": 100}),
+    ("boss",        "Bosskampf",     {"kind": "effect", "effect": 0x93, "speed": 80, "brightness": 100}),
+]
+
+
+def clamp(value, lo, hi):
+    return max(lo, min(hi, int(value)))
+
+
+class StatusLog:
+    """One line per action; repeated slider updates rewrite their own line."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.open_key = None
+
+    def __call__(self, text: str, key: str | None = None) -> None:
+        line = f"{time.strftime('%H:%M:%S')}  {text}"
+        with self.lock:
+            if key and key == self.open_key:
+                print("\r\033[K" + line, end="", flush=True)
+            else:
+                print(("\n" if self.open_key else "") + line, end="" if key else "\n", flush=True)
+            self.open_key = key
+
+
+log = StatusLog()
+
+
+def describe(req: dict) -> tuple[str, str | None] | None:
+    """Readable status line and collapse key for a single UI request."""
+    if "on" in req:
+        return ("An" if req["on"] else "Aus"), None
+    if "rgb" in req:
+        r, g, b = req["rgb"]
+        return f"Farbe  \033[48;2;{r};{g};{b}m    \033[0m  {r} {g} {b}", "rgb"
+    if "white" in req:
+        return f"Weiß   Amber {req['white'][0]} · Weiß {req['white'][1]}", "white"
+    if "effect" in req:
+        return f"Effekt {EFFECT_NAMES.get(req['effect'], hex(req['effect']))}", None
+    if "speed" in req:
+        return f"Tempo  {req['speed']}", "speed"
+    if "brightness" in req:
+        return f"Helligkeit {req['brightness']}", "brightness"
+    if "ambience" in req:
+        return f"Atmo   {AMBIENCES.get(req['ambience'], req['ambience'])}", None
+    return None
+
+
+class Controller:
+    def __init__(self):
+        self.lamp = lamp.Lamp(on_status=lambda ok: log("Lampe verbunden" if ok else "Lampe nicht erreichbar – ist der Mac im LED-WLAN?"))
+        self.lock = threading.Lock()
+        self.state = {
+            "on": True, "kind": "color", "rgb": [255, 255, 255], "white": [0, 100],
+            "brightness": 100, "effect": 0x89, "speed": 50, "ambience": None,
+        }
+        self.ambience_stop = threading.Event()
+        self.ambience_thread: threading.Thread | None = None
+        self.scenes = self._load_scenes()
+
+    # Scenes
+
+    def _load_scenes(self) -> list[dict]:
+        own = json.loads(SCENES_FILE.read_text()) if SCENES_FILE.exists() else []
+        builtin = [{"id": i, "name": n, "builtin": True, "state": {**s, "sound": i}} for i, n, s in BUILTIN_SCENES]
+        return builtin + own
+
+    def _save_scenes(self) -> None:
+        own = [s for s in self.scenes if not s.get("builtin")]
+        SCENES_FILE.write_text(json.dumps(own, indent=2, ensure_ascii=False))
+
+    def add_scene(self, name: str, sound: str | None = None) -> None:
+        s = self.state
+        snapshot = {"kind": s["kind"], "brightness": s["brightness"], "speed": s["speed"], "sound": sound}
+        key = {"color": "rgb", "white": "white", "effect": "effect", "ambience": "ambience"}[s["kind"]]
+        snapshot[key] = s[key]
+        self.scenes.append({"id": uuid.uuid4().hex[:8], "name": name.strip()[:40] or "Szene", "state": snapshot})
+        self._save_scenes()
+        log(f"Szene gespeichert: {self.scenes[-1]['name']}")
+
+    def delete_scene(self, scene_id: str) -> None:
+        self.scenes = [s for s in self.scenes if s["id"] != scene_id or s.get("builtin")]
+        self._save_scenes()
+
+    # Commands
+
+    def apply(self, req: dict) -> None:
+        with self.lock:
+            if "scene" in req:
+                scene = next((s for s in self.scenes if s["id"] == req["scene"]), None)
+                if scene:
+                    log(f"Szene  {scene['name']}")
+                    self._apply({"on": True, **scene["state"]})
+                return
+            if status := describe(req):
+                log(*status)
+            self._apply(req)
+
+    def _apply(self, req: dict) -> None:
+
+        s = self.state
+        frames = []
+
+        if "on" in req:
+            s["on"] = bool(req["on"])
+            if not s["on"]:
+                self._stop_ambience()
+            frames.append(lamp.power(s["on"]))
+
+        if "rgb" in req:
+            self._stop_ambience()
+            s["kind"], s["rgb"] = "color", [clamp(v, 0, 255) for v in req["rgb"]]
+            frames.append(lamp.rgb(*s["rgb"]))
+
+        if "white" in req:
+            self._stop_ambience()
+            s["kind"], s["white"] = "white", [clamp(v, 0, 100) for v in req["white"]]
+            frames.append(lamp.white(*s["white"]))
+
+        if "effect" in req:
+            self._stop_ambience()
+            s["kind"], s["effect"] = "effect", clamp(req["effect"], 0x87, 0x9C)
+            frames.append(lamp.effect(s["effect"]))
+            if "speed" not in req:
+                frames.append(lamp.speed(s["speed"]))
+
+        if "speed" in req:
+            s["speed"] = clamp(req["speed"], 0, 100)
+            if s["kind"] == "effect":
+                frames.append(lamp.speed(s["speed"]))
+
+        if "brightness" in req:
+            s["brightness"] = clamp(req["brightness"], 0, 100)
+            frames.append(lamp.brightness(s["brightness"]))
+
+        if frames:
+            self.lamp.send(*frames)
+
+        if req.get("ambience") in AMBIENCES:
+            s["kind"], s["ambience"] = "ambience", req["ambience"]
+            self._start_ambience(req["ambience"])
+
+    # Ambiences: animations the lamp has no built-in program for
+
+    def _stop_ambience(self) -> None:
+        self.ambience_stop.set()
+        if self.ambience_thread and self.ambience_thread is not threading.current_thread():
+            self.ambience_thread.join()
+        self.ambience_thread = None
+        self.state["ambience"] = None
+
+    def _start_ambience(self, name: str) -> None:
+        self._stop_ambience()
+        self.state["ambience"] = name
+        self.ambience_stop = threading.Event()
+        loop = getattr(self, f"_run_{name}")
+        self.ambience_thread = threading.Thread(target=loop, args=(self.ambience_stop,), daemon=True)
+        self.ambience_thread.start()
+
+    def _pace(self) -> float:
+        """Speed 0 halves the tempo, 100 doubles it."""
+        return 2 ** ((50 - self.state["speed"]) / 50)
+
+    def _flicker(self, stop: threading.Event, green: tuple, intensity: tuple, delay: tuple) -> None:
+        while not stop.is_set():
+            k = random.uniform(*intensity)
+            self.lamp.send(lamp.rgb(int(255 * k), int(random.randint(*green) * k), 0))
+            stop.wait(random.uniform(*delay) * self._pace())
+
+    def _run_fire(self, stop: threading.Event) -> None:
+        self._flicker(stop, green=(45, 110), intensity=(0.45, 1.0), delay=(0.05, 0.15))
+
+    def _run_candle(self, stop: threading.Event) -> None:
+        self._flicker(stop, green=(85, 120), intensity=(0.75, 1.0), delay=(0.12, 0.35))
+
+    def _run_lightning(self, stop: threading.Event) -> None:
+        night = lamp.rgb(8, 12, 55)
+        self.lamp.send(night)
+        while not stop.wait(random.uniform(3, 12) * self._pace()):
+            for _ in range(random.randint(1, 3)):
+                self.lamp.send(lamp.rgb(255, 255, 255))
+                time.sleep(random.uniform(0.04, 0.1))
+                self.lamp.send(night)
+                time.sleep(random.uniform(0.06, 0.2))
+
+    def snapshot(self) -> dict:
+        return {
+            "state": self.state, "connected": self.lamp.connected,
+            "scenes": self.scenes, "effects": EFFECTS, "ambiences": AMBIENCES,
+        }
+
+
+ctl = Controller()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status: int, body: bytes, ctype: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data=None) -> None:
+        self._send(200, json.dumps(data if data is not None else ctl.snapshot()).encode(), "application/json")
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def do_GET(self):
+        if self.path == "/":
+            self._send(200, (ROOT / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/sound.js":
+            self._send(200, (ROOT / "web" / "sound.js").read_bytes(), "text/javascript; charset=utf-8")
+        elif self.path == "/api/state":
+            self._json()
+        else:
+            self._send(404, b"not found", "text/plain")
+
+    def do_POST(self):
+        if self.path == "/api/set":
+            ctl.apply(self._body())
+        elif self.path == "/api/scenes":
+            body = self._body()
+            ctl.add_scene(str(body.get("name", "")), body.get("sound"))
+        else:
+            return self._send(404, b"not found", "text/plain")
+        self._json()
+
+    def do_DELETE(self):
+        m = re.fullmatch(r"/api/scenes/(\w+)", self.path)
+        if not m:
+            return self._send(404, b"not found", "text/plain")
+        ctl.delete_scene(m.group(1))
+        self._json()
+
+
+if __name__ == "__main__":
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    except OSError:
+        raise SystemExit(f"Port {PORT} ist belegt – läuft der Server schon in einem anderen Fenster?")
+    url = f"http://localhost:{PORT}"
+    print(f"Lampensteuerung: {url}   (beenden mit Ctrl+C)\n")
+    if not ctl.lamp.send():
+        log("Lampe nicht erreichbar – ist der Mac im LED-WLAN?")
+    webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nBeendet.")
