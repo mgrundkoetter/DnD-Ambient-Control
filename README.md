@@ -1,4 +1,4 @@
-# Lampen
+# DnD-Ambient-Control
 
 **English** · [Deutsch](README.de.md)
 
@@ -12,6 +12,7 @@ Control app for the battery-powered **Oloaxolx ZQ01248EU** par lights (6-in-1 RG
 - App-animated ambiences: fireplace, candlelight, thunderstorm
 - 12 ready-made scenes (tavern, dungeon, battle, boss fight …), plus your own saved scenes
 - A synthesized soundscape per scene, with volume and mute
+- Connection status with a reconnect button when the lamp drops out
 - UI in English and German, following the system language; switch at the bottom of the app
 
 ## Setup
@@ -32,12 +33,12 @@ Requires Xcode or the Xcode Command Line Tools.
 
 ```sh
 ./build-app.sh
-open Lampen.app
+open DnD-Ambient-Control.app
 ```
 
 On first launch macOS asks for local network access. Allow it. You can then move the app to your Applications folder.
 
-- Your own scenes are stored in `~/Library/Application Support/Lampen/scenes.json`.
+- Your own scenes are stored in `~/Library/Application Support/DnD-Ambient-Control/scenes.json`.
 - After changing `web/` or `macos/`, run `./build-app.sh` again.
 
 ## Browser version
@@ -88,7 +89,7 @@ python3 probe.py effect 89
 | `web/i18n.js` | UI strings in English and German |
 | `web/sound.js` | Soundscapes (Web Audio, no audio files) |
 | `macos/` | Swift app: window, lamp connection, scenes, ambiences |
-| `build-app.sh` | Builds `Lampen.app`, icon included |
+| `build-app.sh` | Builds `DnD-Ambient-Control.app`, icon included |
 | `server.py`, `lamp.py` | Python server for the browser version |
 | `probe.py` | Sends single commands to the lamp |
 

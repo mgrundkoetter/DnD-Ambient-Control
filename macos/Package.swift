@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "Lampen",
+    name: "DnDAmbientControl",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "Lampen", path: "Sources"),
+        .executableTarget(name: "DnDAmbientControl", path: "Sources"),
     ],
     swiftLanguageModes: [.v5]
 )

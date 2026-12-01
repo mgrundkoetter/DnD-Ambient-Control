@@ -5,6 +5,8 @@ import WebKit
 let language = Bundle.main.preferredLocalizations.first == "de" ? "de" : "en"
 func L(_ en: String, _ de: String) -> String { language == "de" ? de : en }
 
+let appName = "DnD-Ambient-Control"
+
 /// Window hosting web/index.html. The page talks to `Controller` through the "lamp" message handler,
 /// using the same routes as the Python server.
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKUIDelegate {
@@ -27,12 +29,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         controller.onFlash = { [weak webView] flashes in
             webView?.evaluateJavaScript("window.lampEvent?.('flash', \(flashes))")
         }
+        controller.lamp.onStatus = { [weak webView] connected in
+            webView?.evaluateJavaScript("window.lampEvent?.('status', \(connected))")
+        }
 
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 900),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.title = "Lampen"
+        window.title = appName
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(red: 0x14 / 255, green: 0x11 / 255, blue: 0x0F / 255, alpha: 1)
@@ -66,6 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                let cmd = try? JSONDecoder().decode(Command.self, from: data) {
                 controller.apply(cmd)
             }
+        case ("POST", "/api/reconnect"):
+            controller.lamp.reconnect()
         case ("POST", "/api/scenes"):
             controller.addScene(named: body["name"] as? String ?? "", sound: body["sound"] as? String)
         case ("DELETE", _) where path.hasPrefix("/api/scenes/"):
@@ -113,9 +120,9 @@ func makeMenu() -> NSMenu {
 
     let appItem = NSMenuItem()
     appItem.submenu = NSMenu()
-    appItem.submenu!.addItem(withTitle: L("Hide Lampen", "Lampen ausblenden"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    appItem.submenu!.addItem(withTitle: L("Hide \(appName)", "\(appName) ausblenden"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     appItem.submenu!.addItem(.separator())
-    appItem.submenu!.addItem(withTitle: L("Quit Lampen", "Lampen beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    appItem.submenu!.addItem(withTitle: L("Quit \(appName)", "\(appName) beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     main.addItem(appItem)
 
     let editItem = NSMenuItem()

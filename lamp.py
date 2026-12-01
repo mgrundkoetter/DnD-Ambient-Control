@@ -62,6 +62,12 @@ class Lamp:
             self.sock.close()
         self.sock = None
 
+    def reconnect(self) -> bool:
+        """Drops any half-dead connection and dials again."""
+        with self.lock:
+            self._drop()
+        return self.send()
+
     def send(self, *frames: bytes) -> bool:
         data = b"".join(frames)
         with self.lock:

@@ -73,7 +73,7 @@ final class Controller {
 
     private static let scenesFile: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lampen", isDirectory: true)
+            .appendingPathComponent("DnD-Ambient-Control", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("scenes.json")
     }()

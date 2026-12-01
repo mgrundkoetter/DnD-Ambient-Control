@@ -10,13 +10,13 @@
         <string>de</string>
     </array>
     <key>CFBundleName</key>
-    <string>Lampen</string>
+    <string>DnD-Ambient-Control</string>
     <key>CFBundleDisplayName</key>
-    <string>Lampen</string>
+    <string>DnD-Ambient-Control</string>
     <key>CFBundleIdentifier</key>
-    <string>local.grundi.lampen</string>
+    <string>local.grundi.dnd-ambient-control</string>
     <key>CFBundleExecutable</key>
-    <string>Lampen</string>
+    <string>DnDAmbientControl</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>
@@ -32,6 +32,6 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Lampen controls your LED lamps over the master lamp's Wi-Fi.</string>
+    <string>DnD-Ambient-Control controls your LED lamps over the master lamp's Wi-Fi.</string>
 </dict>
 </plist>

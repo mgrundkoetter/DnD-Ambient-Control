@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds Lampen.app from macos/ and web/index.html.
+# Builds DnD-Ambient-Control.app from macos/ and web/index.html.
 
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP=Lampen.app
+APP=DnD-Ambient-Control.app
 BUILD=macos/.build
 
 swift build -c release --package-path macos
@@ -16,7 +16,7 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --package-path macos --show-bin-path)/Lampen" "$APP/Contents/MacOS/"
+cp "$(swift build -c release --package-path macos --show-bin-path)/DnDAmbientControl" "$APP/Contents/MacOS/"
 cp macos/Info.plist "$APP/Contents/"
 cp web/index.html web/i18n.js web/sound.js "$BUILD/AppIcon.icns" "$APP/Contents/Resources/"
 cp -R macos/Resources/ "$APP/Contents/Resources/"

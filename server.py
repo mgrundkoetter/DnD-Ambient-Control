@@ -275,6 +275,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/set":
             ctl.apply(self._body())
+        elif self.path == "/api/reconnect":
+            ctl.lamp.reconnect()
         elif self.path == "/api/scenes":
             body = self._body()
             ctl.add_scene(str(body.get("name", "")), body.get("sound"))
@@ -296,7 +298,7 @@ if __name__ == "__main__":
     except OSError:
         raise SystemExit(f"Port {PORT} ist belegt – läuft der Server schon in einem anderen Fenster?")
     url = f"http://localhost:{PORT}"
-    print(f"Lampensteuerung: {url}   (beenden mit Ctrl+C)\n")
+    print(f"DnD-Ambient-Control: {url}   (beenden mit Ctrl+C)\n")
     if not ctl.lamp.send():
         log("Lampe nicht erreichbar – ist der Mac im LED-WLAN?")
     webbrowser.open(url)

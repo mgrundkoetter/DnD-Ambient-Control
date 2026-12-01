@@ -1,4 +1,4 @@
-# Lampen
+# DnD-Ambient-Control
 
 [English](README.md) · **Deutsch**
 
@@ -12,6 +12,7 @@ Steuerung für die akkubetriebenen Par-Lights **Oloaxolx ZQ01248EU** (6 in 1 RGB
 - Atmo-Effekte, die die App selbst animiert: Kaminfeuer, Kerzenschein, Gewitter
 - 12 fertige Szenen (Taverne, Dungeon, Kampf, Bosskampf …), eigene Szenen speicherbar
 - Synthetisierte Soundkulisse pro Szene, Lautstärke und Stummschalter
+- Verbindungsstatus mit Button zum Neuverbinden, falls die Lampe wegfällt
 - Oberfläche auf Deutsch und Englisch: folgt der Systemsprache, umschaltbar unten in der App
 
 ## Aufbau
@@ -32,12 +33,12 @@ Voraussetzung: Xcode bzw. die Xcode Command Line Tools.
 
 ```sh
 ./build-app.sh
-open Lampen.app
+open DnD-Ambient-Control.app
 ```
 
 Beim ersten Start fragt macOS nach Zugriff aufs lokale Netzwerk, diesen erlauben. Die App lässt sich danach in den Programme-Ordner ziehen.
 
-- Eigene Szenen liegen unter `~/Library/Application Support/Lampen/scenes.json`.
+- Eigene Szenen liegen unter `~/Library/Application Support/DnD-Ambient-Control/scenes.json`.
 - Nach Änderungen an `web/` oder `macos/` einfach `./build-app.sh` erneut ausführen.
 
 ## Browser-Variante
@@ -88,7 +89,7 @@ python3 probe.py effect 89
 | `web/i18n.js` | Texte der Oberfläche auf Englisch und Deutsch |
 | `web/sound.js` | Soundkulissen (Web Audio, keine Audiodateien) |
 | `macos/` | Swift-App: Fenster, Lampenverbindung, Szenen, Atmo-Effekte |
-| `build-app.sh` | Baut `Lampen.app` inkl. Icon |
+| `build-app.sh` | Baut `DnD-Ambient-Control.app` inkl. Icon |
 | `server.py`, `lamp.py` | Python-Server für die Browser-Variante |
 | `probe.py` | Einzelbefehle an die Lampe schicken |
 

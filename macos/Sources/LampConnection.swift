@@ -39,6 +39,14 @@ final class LampConnection {
         queue.async { _ = self.ensureConnection() }
     }
 
+    /// Drops any half-dead connection and dials again.
+    func reconnect() {
+        queue.async {
+            if let connection = self.connection { self.drop(connection) }
+            _ = self.ensureConnection()
+        }
+    }
+
     func send(_ frames: Data...) {
         let data = frames.reduce(Data(), +)
         queue.async { self.write(data, retry: true) }
