@@ -213,7 +213,7 @@ class Controller:
             stop.wait(random.uniform(*delay) * self._pace())
 
     def _run_fire(self, stop: threading.Event) -> None:
-        self._flicker(stop, green=(45, 110), intensity=(0.45, 1.0), delay=(0.05, 0.15))
+        self._flicker(stop, green=(60, 105), intensity=(0.7, 1.0), delay=(0.08, 0.22))
 
     def _run_candle(self, stop: threading.Event) -> None:
         self._flicker(stop, green=(85, 120), intensity=(0.75, 1.0), delay=(0.12, 0.35))

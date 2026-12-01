@@ -6,14 +6,14 @@ Steuerung für die akkubetriebenen Par-Lights **Oloaxolx ZQ01248EU** (6 in 1 RGB
 
 ## Funktionen
 
-- An/Aus, Helligkeit, Farbe (Farbtupfer, Farbton, Sättigung)
+- An/Aus, Helligkeit, Farbe (Farbkreis und Farbtupfer)
 - Weißton: Amber- und Weiß-LEDs getrennt regelbar, Presets von Kerzenwarm bis Kaltweiß
 - Alle eingebauten Effekte der Lampe (Sprung, Verlauf, Pulsieren, Strobe) mit Tempo
 - Atmo-Effekte, die die App selbst animiert: Kaminfeuer, Kerzenschein, Gewitter
 - 12 fertige Szenen (Taverne, Dungeon, Kampf, Bosskampf …), eigene Szenen speicherbar
 - Synthetisierte Soundkulisse pro Szene, Lautstärke und Stummschalter
 - Verbindungsstatus mit Button zum Neuverbinden, falls die Lampe wegfällt
-- Oberfläche auf Deutsch und Englisch: folgt der Systemsprache, umschaltbar unten in der App
+- Oberfläche auf Deutsch und Englisch: folgt der Systemsprache, umschaltbar oben rechts
 
 ## Aufbau
 

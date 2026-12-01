@@ -6,14 +6,14 @@ Control app for the battery-powered **Oloaxolx ZQ01248EU** par lights (6-in-1 RG
 
 ## Features
 
-- Power, brightness, color (swatches, hue, saturation)
+- Power, brightness, color (color wheel and swatches)
 - White balance with separate amber and white LEDs, plus presets from candle-warm to cool white
 - All of the lamp's built-in effects (jump, fade, pulse, strobe), with speed control
 - App-animated ambiences: fireplace, candlelight, thunderstorm
 - 12 ready-made scenes (tavern, dungeon, battle, boss fight …), plus your own saved scenes
 - A synthesized soundscape per scene, with volume and mute
 - Connection status with a reconnect button when the lamp drops out
-- UI in English and German, following the system language; switch at the bottom of the app
+- UI in English and German, following the system language; switch at the top right
 
 ## Setup
 

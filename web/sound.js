@@ -15,7 +15,13 @@ const Sound = (() => {
       ctx = new AudioContext();
       master = ctx.createGain();
       master.gain.value = muted ? 0 : volume;
-      master.connect(ctx.destination);
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -14;
+      limiter.knee.value = 6;
+      limiter.ratio.value = 4;
+      limiter.attack.value = 0.005;
+      limiter.release.value = 0.3;
+      master.connect(limiter).connect(ctx.destination);
       reverb = ctx.createConvolver();
       reverb.buffer = impulse(3.5, 2.8);
       reverb.connect(master);
@@ -132,23 +138,23 @@ const Sound = (() => {
     param.exponentialRampToValueAtTime(0.0001, t + attack + release);
   }
 
-  function burst(s, { color = "white", type = "highpass", freq = 2000, level = 0.2, dur = 0.02, pan = rand(-0.6, 0.6), t = ctx.currentTime }) {
+  function burst(s, { color = "white", type = "highpass", freq = 2000, level = 0.2, dur = 0.02, pan = rand(-0.6, 0.6), t = ctx.currentTime, dest }) {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noise(color);
     Object.assign(f, { type });
     f.frequency.value = freq;
     envelope(g.gain, t, level, 0.002, dur);
-    src.connect(f).connect(g).connect(out(s, pan));
+    src.connect(f).connect(g).connect(dest ?? out(s, pan));
     src.start(t, rand(0, 6), dur + 0.05);
   }
 
-  function tone(s, { freq, to = freq, type = "sine", level = 0.1, attack = 0.005, dur = 0.2, pan = 0, t = ctx.currentTime }) {
+  function tone(s, { freq, to = freq, type = "sine", level = 0.1, attack = 0.005, dur = 0.2, pan = 0, t = ctx.currentTime, dest }) {
     const osc = ctx.createOscillator(), g = ctx.createGain();
     Object.assign(osc, { type });
     osc.frequency.setValueAtTime(freq, t);
     if (to !== freq) osc.frequency.exponentialRampToValueAtTime(to, t + attack + dur);
     envelope(g.gain, t, level, attack, dur);
-    osc.connect(g).connect(out(s, pan));
+    osc.connect(g).connect(dest ?? out(s, pan));
     osc.start(t);
     osc.stop(t + attack + dur + 0.05);
   }
@@ -204,38 +210,128 @@ const Sound = (() => {
     burst(s, { type: "lowpass", freq: 1200, level: level * 0.4, dur: 0.05, pan: 0, t });
   }
 
-  function rumble(s, level, seconds) {
-    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+  function rumble(s, level, seconds, { freq = rand(140, 240), delay = 0, dest } = {}) {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    const t = ctx.currentTime + delay;
     src.buffer = noise("brown");
     f.type = "lowpass";
-    f.frequency.value = rand(140, 240);
+    f.frequency.value = freq;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(level, t + 0.25);
-    for (let x = 0.4; x < seconds; x += 0.25) g.gain.linearRampToValueAtTime(level * rand(0.4, 1) * (1 - x / seconds), t + x);
+    g.gain.exponentialRampToValueAtTime(level, t + rand(0.15, 0.4));
+    for (let x = 0.4; x < seconds; x += rand(0.15, 0.45)) {
+      g.gain.linearRampToValueAtTime(level * rand(0.15, 1) * Math.pow(1 - x / seconds, 1.4), t + x);
+    }
     g.gain.linearRampToValueAtTime(0, t + seconds);
-    src.connect(f).connect(g).connect(out(s));
+    src.connect(f).connect(g).connect(dest ?? out(s));
     src.start(t, rand(0, 4), seconds + 0.1);
   }
 
-  function thunderIn(s, flashes) {
-    let t = ctx.currentTime + 0.03;
-    for (let i = 0; i < flashes; i++) {
-      burst(s, { type: "lowpass", freq: rand(3000, 6000), level: 0.9, dur: rand(0.25, 0.5), pan: rand(-0.4, 0.4), t });
-      t += rand(0.12, 0.3);
-    }
-    rumble(s, 1.2, rand(4, 7));
+  /** Soft saturation adds harmonics, so the low end stays audible on small speakers. */
+  function thunderBus(s) {
+    if (s.thunderBus) return s.thunderBus;
+    const shaper = ctx.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(2.5 * (i / 511.5 - 1));
+    shaper.curve = curve;
+    shaper.oversample = "2x";
+    shaper.connect(out(s));
+    return s.thunderBus = shaper;
   }
+
+  /** A tearing crack: a quick cascade of snaps instead of one click. */
+  function crack(s, t, level) {
+    const dest = thunderBus(s);
+    for (let k = 0, n = Math.floor(rand(7, 13)); k < n; k++) {
+      t += rand(0.008, 0.035);
+      burst(s, { freq: rand(500, 2500), level: level * (1 - k / n) * rand(0.5, 1), dur: rand(0.03, 0.1), t, dest });
+    }
+  }
+
+  function boom(s, t) {
+    const dest = thunderBus(s);
+    burst(s, { color: "brown", type: "lowpass", freq: 130, level: 1.4, dur: rand(1.2, 2), t, dest });
+    tone(s, { freq: 70, to: 30, level: 0.6, attack: 0.02, dur: 1.4, t, dest });
+  }
+
+  function thunderIn(s, flashes) {
+    const dest = thunderBus(s);
+    let t = ctx.currentTime + 0.02;
+    for (let i = 0; i < flashes; i++) {
+      crack(s, t, i === 0 ? 0.9 : 0.6);
+      t += rand(0.15, 0.35);
+    }
+    boom(s, ctx.currentTime + 0.06);
+    rumble(s, 1.0, rand(6, 9), { freq: 110, delay: 0.2, dest });
+    rumble(s, 0.7, rand(5, 8), { freq: 220, delay: rand(0.4, 0.8), dest });
+    rumble(s, 0.35, rand(4, 6), { freq: 400, delay: rand(0.8, 1.5), dest });
+  }
+
+  // Tavern crowd: pitched voices with shifting vowel formants, speaking in phrases
+
+  const VOWELS = [[800, 1200], [500, 1900], [300, 2300], [500, 900], [350, 800], [650, 1700]];
+
+  function voice(s, pan) {
+    const osc = ctx.createOscillator(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+    const g = ctx.createGain(), mix2 = ctx.createGain(), muffle = ctx.createBiquadFilter();
+    const pitch = rand(95, 230), level = rand(0.035, 0.06);
+    osc.type = "sawtooth";
+    f1.type = f2.type = "bandpass";
+    f1.Q.value = 6;
+    f2.Q.value = 9;
+    mix2.gain.value = 0.6;
+    muffle.type = "lowpass";
+    muffle.frequency.value = 2200;
+    g.gain.value = 0;
+    osc.connect(f1).connect(g);
+    osc.connect(f2).connect(mix2).connect(g);
+    g.connect(muffle).connect(out(s, pan));
+    osc.start();
+    s.nodes.push(osc);
+
+    const phrase = () => {
+      let t = ctx.currentTime + 0.05;
+      for (let i = 0, n = Math.floor(rand(4, 15)); i < n; i++) {
+        const dur = rand(0.09, 0.22), [v1, v2] = pick(VOWELS);
+        osc.frequency.setTargetAtTime(pitch * rand(0.85, 1.25), t, 0.04);
+        f1.frequency.setTargetAtTime(v1 * rand(0.9, 1.1), t, 0.02);
+        f2.frequency.setTargetAtTime(v2 * rand(0.9, 1.1), t, 0.02);
+        g.gain.setTargetAtTime(level * rand(0.6, 1), t, 0.015);
+        g.gain.setTargetAtTime(0, t + dur * 0.75, 0.025);
+        t += dur;
+      }
+      s.timers.push(setTimeout(phrase, (t - ctx.currentTime + rand(0.5, 3)) * 1000));
+    };
+    s.timers.push(setTimeout(phrase, rand(0, 2500)));
+  }
+
+  function laugh(s) {
+    const pitch = rand(220, 320), pan = rand(-0.8, 0.8);
+    let t = ctx.currentTime;
+    for (let i = 0, n = Math.floor(rand(4, 8)); i < n; i++) {
+      const f = pitch * (1 - i * 0.04);
+      tone(s, { freq: f, to: f * 0.9, type: "sawtooth", level: 0.02, attack: 0.01, dur: 0.1, pan, t });
+      burst(s, { type: "bandpass", freq: 1200, level: 0.03, dur: 0.08, pan, t });
+      t += rand(0.13, 0.17);
+    }
+  }
+
+  /** A mug set down on a wooden table. */
+  const thunk = s => {
+    const pan = rand(-0.7, 0.7);
+    tone(s, { freq: rand(150, 220), to: 90, level: 0.12, dur: 0.12, pan });
+    burst(s, { type: "bandpass", freq: rand(800, 1500), level: 0.08, dur: 0.04, pan });
+  };
 
   // Soundscapes, keyed by scene id
 
   const SCAPES = {
     taverne(s) {
-      [350, 600, 950, 1400].forEach(freq => {
-        const layer = bed(s, "pink", { type: "bandpass", freq, Q: 3 }, 0.12);
-        lfo(s, layer.gain.gain, rand(0.3, 1.1), 0.07);
-      });
+      s.wet.gain.value = 0.45;
+      bed(s, "brown", { type: "lowpass", freq: 300 }, 0.04);
+      for (let i = 0; i < 8; i++) voice(s, rand(-0.9, 0.9));
+      every(s, 5000, 14000, () => laugh(s));
       every(s, 1500, 6000, () => clink(s));
-      every(s, 200, 1200, () => crackle(s, 0.12));
+      every(s, 2500, 8000, () => thunk(s));
+      every(s, 200, 1200, () => crackle(s, 0.1));
     },
     kamin(s) {
       const roar = bed(s, "brown", { type: "lowpass", freq: 320 }, 0.3);
@@ -284,6 +380,7 @@ const Sound = (() => {
       every(s, 4000, 9000, () => whisper(s));
     },
     gewitter(s) {
+      s.wet.gain.value = 0.45;
       bed(s, "pink", { type: "highpass", freq: 700 }, 0.28);
       const wind = bed(s, "pink", { type: "bandpass", freq: 400 }, 0.09);
       lfo(s, wind.gain.gain, 0.08, 0.06);

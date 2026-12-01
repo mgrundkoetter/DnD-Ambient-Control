@@ -80,8 +80,6 @@
     background: var(--text); box-shadow: 0 1px 6px #0008;
   }
   input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--text); }
-  #hue { --track: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
-  #sat { --track: linear-gradient(90deg, #fff, var(--hue-color, #f00)); }
   #amber { --track: linear-gradient(90deg, #3a3027, #ffaa33); }
   #cold { --track: linear-gradient(90deg, #3a3027, #f4f6ff); }
   #volume { --track: linear-gradient(90deg, #3a3027, #8fb3d9); }
@@ -128,10 +126,36 @@
   .big-buttons .scene { aspect-ratio: 1.3; }
   #speed-row { display: none; }
   .panel-effect.active ~ #speed-row, .panel-ambience.active ~ #speed-row { display: grid; }
-  footer { text-align: center; margin-top: 28px; }
+
+  /* Language switch */
+
+  .topbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+  .lang-switch { display: flex; background: var(--card); border-radius: 8px; padding: 2px; }
+  .lang-switch button { padding: 3px 10px; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; }
+  .lang-switch button.active { background: var(--card-hi); color: var(--text); }
+
+  /* Color wheel: hue around the rim, white towards the centre (HSV at full value) */
+
+  .wheel {
+    position: relative; width: min(280px, 100%); aspect-ratio: 1; margin: 6px auto 20px;
+    border-radius: 50%; touch-action: none; cursor: crosshair;
+    background: radial-gradient(closest-side, #fff, #fff0), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+    box-shadow: 0 0 0 1px #0006, 0 6px 24px #0008;
+  }
+  .wheel .thumb {
+    position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+    border-radius: 50%; border: 3px solid #fff; box-shadow: 0 1px 6px #000a; pointer-events: none;
+  }
 </style>
 </head>
 <body>
+
+<div class="topbar">
+  <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
+    <button data-lang="en">EN</button>
+    <button data-lang="de">DE</button>
+  </div>
+</div>
 
 <header>
   <div class="title">
@@ -181,9 +205,8 @@
 </div>
 
 <section class="panel panel-color" data-panel="color">
+  <div class="wheel" id="wheel"><div class="thumb" id="thumb"></div></div>
   <div class="swatches" id="swatches"></div>
-  <div class="slider"><label for="hue" data-i18n="hue"></label><input type="range" id="hue" min="0" max="359"><output></output></div>
-  <div class="slider"><label for="sat" data-i18n="saturation"></label><input type="range" id="sat" min="0" max="100"><output></output></div>
 </section>
 
 <section class="panel panel-white" data-panel="white">
@@ -206,7 +229,6 @@
   <output id="speed-out"></output>
 </div>
 
-<footer><button class="link" id="lang"></button></footer>
 
 <script src="i18n.js"></script>
 <script src="sound.js"></script>
@@ -324,7 +346,7 @@ function setSlider(id, value) {
   if (dragging === el) return;
   el.value = value;
   const out = el.parentElement.querySelector("output");
-  if (out) out.textContent = id === "hue" ? value + "°" : value;
+  if (out) out.textContent = value;
 }
 
 function render(snapshot) {
@@ -338,9 +360,7 @@ function render(snapshot) {
   setSlider("speed", s.speed);
   setSlider("amber", s.white[0]);
   setSlider("cold", s.white[1]);
-  const [h, sat] = rgbToHs(s.rgb);
-  if (dragging?.id !== "hue" && dragging?.id !== "sat") { setSlider("hue", h); setSlider("sat", sat); }
-  document.body.style.setProperty("--hue-color", css(hsvToRgb(+$("#hue").value, 1)));
+  if (dragging !== $("#wheel")) setWheel(...rgbToHs(s.rgb));
 
   if (!tab) showTab(s.kind);
   renderScenes();
@@ -434,7 +454,7 @@ function applyLang() {
   $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
   $$("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
   $("#edit").textContent = t($("#scenes").classList.contains("editing") ? "done" : "edit");
-  $("#lang").textContent = t("lang.other");
+  $$("#lang-switch button").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
   setStatus(statusKey[1], statusKey[0]);
   renderControls();
   if (app) { renderScenes(); markActive(); }
@@ -471,7 +491,7 @@ $("#edit").onclick = () => {
   const editing = $("#scenes").classList.toggle("editing");
   $("#edit").textContent = t(editing ? "done" : "edit");
 };
-$("#lang").onclick = () => { setLang(lang === "de" ? "en" : "de"); applyLang(); };
+$$("#lang-switch button").forEach(b => b.onclick = () => { setLang(b.dataset.lang); applyLang(); });
 
 $("#reconnect").onclick = () => {
   const btn = $("#reconnect");
@@ -518,21 +538,40 @@ function bindSlider(id, toPayload, key = id) {
   el.addEventListener("pointercancel", () => dragging = null);
   el.addEventListener("input", () => {
     const out = el.parentElement.querySelector("output");
-    if (out) out.textContent = id === "hue" ? el.value + "°" : el.value;
+    if (out) out.textContent = el.value;
     if (id !== "brightness" && id !== "speed") activeScene = null;
     setThrottled(key, toPayload());
   });
 }
-const colorPayload = () => {
-  document.body.style.setProperty("--hue-color", css(hsvToRgb(+$("#hue").value, 1)));
-  return { rgb: hsvToRgb(+$("#hue").value, $("#sat").value / 100) };
-};
 const whitePayload = () => ({ white: [+$("#amber").value, +$("#cold").value] });
+
+// Color wheel: angle picks the hue (red at the top, clockwise), distance from the centre the saturation
+
+function setWheel(hue, sat) {
+  const r = sat / 2, a = hue * Math.PI / 180;
+  const thumb = $("#thumb");
+  thumb.style.left = 50 + Math.sin(a) * r + "%";
+  thumb.style.top = 50 - Math.cos(a) * r + "%";
+  thumb.style.background = css(hsvToRgb(hue, sat / 100));
+}
+
+const wheel = $("#wheel");
+function pickColor(e) {
+  const box = wheel.getBoundingClientRect();
+  const dx = e.clientX - box.left - box.width / 2, dy = e.clientY - box.top - box.height / 2;
+  const sat = Math.min(1, Math.hypot(dx, dy) / (box.width / 2));
+  const hue = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+  setWheel(hue, sat * 100);
+  activeScene = null;
+  setThrottled("color", { rgb: hsvToRgb(hue, sat) });
+}
+wheel.addEventListener("pointerdown", e => { dragging = wheel; wheel.setPointerCapture(e.pointerId); pickColor(e); });
+wheel.addEventListener("pointermove", e => { if (dragging === wheel) pickColor(e); });
+wheel.addEventListener("pointerup", () => dragging = null);
+wheel.addEventListener("pointercancel", () => dragging = null);
 
 bindSlider("brightness", () => ({ brightness: +$("#brightness").value }));
 bindSlider("speed", () => ({ speed: +$("#speed").value }));
-bindSlider("hue", colorPayload, "color");
-bindSlider("sat", colorPayload, "color");
 bindSlider("amber", whitePayload, "white");
 bindSlider("cold", whitePayload, "white");
 

@@ -3,7 +3,6 @@
 
 const STRINGS = {
   en: {
-    "lang.other": "Deutsch",
     "status.connecting": "connecting …",
     "status.connected": "connected",
     "status.lampUnreachable": "lamp unreachable",
@@ -22,8 +21,6 @@ const STRINGS = {
     "tab.white": "White",
     "tab.effect": "Effects",
     "tab.ambience": "Ambience",
-    "hue": "Hue",
-    "saturation": "Saturation",
     "amber": "Amber",
     "white": "White",
     "speed": "Speed",
@@ -65,7 +62,6 @@ const STRINGS = {
     "scene.boss": "Boss Fight",
   },
   de: {
-    "lang.other": "English",
     "status.connecting": "verbinde …",
     "status.connected": "verbunden",
     "status.lampUnreachable": "Lampe nicht erreichbar",
@@ -84,8 +80,6 @@ const STRINGS = {
     "tab.white": "Weiß",
     "tab.effect": "Effekte",
     "tab.ambience": "Atmo",
-    "hue": "Farbton",
-    "saturation": "Sättigung",
     "amber": "Amber",
     "white": "Weiß",
     "speed": "Tempo",
