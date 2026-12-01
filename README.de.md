@@ -37,9 +37,10 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 
 Die **Oloaxolx ZQ01248EU** ist ein akkubetriebenes Par-Light mit sechs 6-in-1-LEDs (Rot, Grün, Blau, Weiß, Amber, UV), eigenem WLAN, Funk-DMX und IR-Fernbedienung. Dieselbe Lampe gibt es auch unter anderen Markennamen:
 
-- [Lampen-Set](https://www.amazon.de/dp/B0FJMCH5TJ) (Amazon.de)
-- [Einzelne Lampe, Starlitflow](https://www.amazon.de/dp/B0FC2HNF8N) (Amazon.de)
-- [ZonQoonz](https://www.amazon.de/dp/B0GXHKQLLV) (Amazon.de)
+- Starlitflow
+- ZonQoonz
+- Light4Me Accu Par RGBWA-UV
+- PURElight PIKO BAT MAX
 
 <br clear="right">
 
