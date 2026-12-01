@@ -10,6 +10,16 @@ Steuerung für die akkubetriebenen Par-Lights **Oloaxolx ZQ01248EU** (6 in 1 RGB
   <img src="docs/screenshot-ambience-de.png" width="260" align="top" alt="Atmo-Effekte, deutsche Oberfläche">
 </p>
 
+## In Aktion
+
+Kaminfeuer: Die App animiert das Flackern und spielt das Knistern dazu.
+
+https://github.com/user-attachments/assets/f6536217-007e-4a39-84f9-2f883d547a33
+
+Gewitter: Der Donner kracht mit jedem Blitz. Ton einschalten!
+
+https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
+
 ## Funktionen
 
 - An/Aus, Helligkeit, Farbe (Farbkreis und Farbtupfer)
@@ -20,6 +30,18 @@ Steuerung für die akkubetriebenen Par-Lights **Oloaxolx ZQ01248EU** (6 in 1 RGB
 - Synthetisierte Soundkulisse pro Szene, Lautstärke und Stummschalter
 - Verbindungsstatus mit Button zum Neuverbinden, falls die Lampe wegfällt
 - Oberfläche auf Deutsch und Englisch: folgt der Systemsprache, umschaltbar oben rechts
+
+## Die Lampen
+
+<img src="docs/lamp.jpg" width="260" align="right" alt="Oloaxolx ZQ01248EU Par-Light">
+
+Die **Oloaxolx ZQ01248EU** ist ein akkubetriebenes Par-Light mit sechs 6-in-1-LEDs (Rot, Grün, Blau, Weiß, Amber, UV), eigenem WLAN, Funk-DMX und IR-Fernbedienung. Dieselbe Lampe gibt es auch unter anderen Markennamen:
+
+- [Lampen-Set](https://www.amazon.de/dp/B0FJMCH5TJ) (Amazon.de)
+- [Einzelne Lampe, Starlitflow](https://www.amazon.de/dp/B0FC2HNF8N) (Amazon.de)
+- [ZonQoonz](https://www.amazon.de/dp/B0GXHKQLLV) (Amazon.de)
+
+<br clear="right">
 
 ## Aufbau
 

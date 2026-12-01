@@ -10,6 +10,16 @@ Control app for the battery-powered **Oloaxolx ZQ01248EU** par lights (6-in-1 RG
   <img src="docs/screenshot-ambience-de.png" width="260" align="top" alt="Ambiences, German UI">
 </p>
 
+## In action
+
+Fireplace: the app animates the flicker and plays the crackling.
+
+https://github.com/user-attachments/assets/f6536217-007e-4a39-84f9-2f883d547a33
+
+Thunderstorm: thunder lands with each flash. Turn the sound on.
+
+https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
+
 ## Features
 
 - Power, brightness, color (color wheel and swatches)
@@ -20,6 +30,18 @@ Control app for the battery-powered **Oloaxolx ZQ01248EU** par lights (6-in-1 RG
 - A synthesized soundscape per scene, with volume and mute
 - Connection status with a reconnect button when the lamp drops out
 - UI in English and German, following the system language; switch at the top right
+
+## The lamps
+
+<img src="docs/lamp.jpg" width="260" align="right" alt="Oloaxolx ZQ01248EU par light">
+
+The **Oloaxolx ZQ01248EU** is a battery-powered par light with six 6-in-1 LEDs (red, green, blue, white, amber, UV), its own Wi-Fi, wireless DMX and an IR remote. The same lamp is sold under other brand names:
+
+- [Set of lamps](https://www.amazon.de/dp/B0FJMCH5TJ) (Amazon.de)
+- [Single lamp, Starlitflow](https://www.amazon.de/dp/B0FC2HNF8N) (Amazon.de)
+- [ZonQoonz](https://www.amazon.de/dp/B0GXHKQLLV) (Amazon.de)
+
+<br clear="right">
 
 ## Setup
 
