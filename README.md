@@ -29,7 +29,13 @@ If the Mac is also on Ethernet, internet keeps working.
 
 ## Mac app
 
-Requires Xcode or the Xcode Command Line Tools.
+Download `DnD-Ambient-Control.zip` from the [latest release](https://github.com/mgrundkoetter/DnD-Ambient-Control/releases/latest), unzip it and move the app to your Applications folder. The app is not notarized by Apple, so macOS blocks the first launch. Allow it under System Settings → Privacy & Security → "Open Anyway", or run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/DnD-Ambient-Control.app
+```
+
+To build it yourself, you need Xcode or the Xcode Command Line Tools.
 
 ```sh
 ./build-app.sh

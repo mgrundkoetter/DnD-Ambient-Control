@@ -29,7 +29,13 @@ Internet läuft parallel weiter, wenn der Mac per Kabel im Netz hängt.
 
 ## Mac-App
 
-Voraussetzung: Xcode bzw. die Xcode Command Line Tools.
+`DnD-Ambient-Control.zip` aus dem [aktuellen Release](https://github.com/mgrundkoetter/DnD-Ambient-Control/releases/latest) laden, entpacken und die App in den Programme-Ordner ziehen. Die App ist nicht von Apple notarisiert, deshalb blockiert macOS den ersten Start. Erlauben lässt er sich unter Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“, oder per:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/DnD-Ambient-Control.app
+```
+
+Zum Selberbauen braucht es Xcode bzw. die Xcode Command Line Tools.
 
 ```sh
 ./build-app.sh

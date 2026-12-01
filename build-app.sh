@@ -7,7 +7,8 @@ cd "$(dirname "$0")"
 APP=DnD-Ambient-Control.app
 BUILD=macos/.build
 
-swift build -c release --package-path macos
+SWIFT=(swift build -c release --package-path macos --arch arm64 --arch x86_64)
+"${SWIFT[@]}"
 
 if [ ! -f "$BUILD/AppIcon.icns" ]; then
     swift macos/make-icon.swift "$BUILD/AppIcon.iconset"
@@ -16,7 +17,7 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --package-path macos --show-bin-path)/DnDAmbientControl" "$APP/Contents/MacOS/"
+cp "$("${SWIFT[@]}" --show-bin-path)/DnDAmbientControl" "$APP/Contents/MacOS/"
 cp macos/Info.plist "$APP/Contents/"
 cp web/index.html web/i18n.js web/sound.js "$BUILD/AppIcon.icns" "$APP/Contents/Resources/"
 cp -R macos/Resources/ "$APP/Contents/Resources/"
