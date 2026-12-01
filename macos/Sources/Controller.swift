@@ -32,75 +32,33 @@ struct Scene: Codable {
     var state: Command
 }
 
-// MARK: - Catalog
+// MARK: - Catalog (display names live in the UI)
 
-struct EffectItem: Encodable {
-    let code: Int
-    let name: String
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.unkeyedContainer()
-        try c.encode(code)
-        try c.encode(name)
-    }
-}
-
-struct EffectGroup: Encodable {
-    let group: String
-    let items: [EffectItem]
-}
-
-let effects: [EffectGroup] = [
-    ("Sprung", [(0x87, "RGB"), (0x88, "7 Farben")]),
-    ("Verlauf", [(0x89, "RGB"), (0x8A, "7 Farben"), (0x92, "Rot ↔ Grün"), (0x93, "Rot ↔ Blau"), (0x94, "Grün ↔ Blau")]),
-    ("Pulsieren", [(0x8B, "Rot"), (0x8C, "Grün"), (0x8D, "Blau"), (0x8E, "Gelb"), (0x8F, "Cyan"), (0x90, "Magenta"), (0x91, "Weiß")]),
-    ("Strobe", [(0x95, "7 Farben"), (0x96, "Rot"), (0x97, "Grün"), (0x98, "Blau"), (0x99, "Gelb"), (0x9A, "Cyan"), (0x9B, "Magenta"), (0x9C, "Weiß")]),
-].map { group, items in EffectGroup(group: group, items: items.map { EffectItem(code: $0.0, name: $0.1) }) }
-
-/// Ordered, because the UI lists them in this order.
-let ambiences: KeyValuePairs = ["fire": "Kaminfeuer", "candle": "Kerzenschein", "lightning": "Gewitter"]
+let ambiences: Set = ["fire", "candle", "lightning"]
 
 let builtinScenes: [Scene] = [
-    ("taverne", "Taverne", Command(kind: "white", white: [100, 35], brightness: 70)),
-    ("kamin", "Kaminfeuer", Command(kind: "ambience", speed: 50, brightness: 80, ambience: "fire")),
-    ("kerzen", "Kerzenschein", Command(kind: "ambience", speed: 40, brightness: 45, ambience: "candle")),
-    ("tag", "Tageslicht", Command(kind: "white", white: [20, 100], brightness: 100)),
-    ("wald", "Wald", Command(kind: "color", rgb: [40, 160, 20], brightness: 55)),
-    ("dungeon", "Dungeon", Command(kind: "color", rgb: [20, 30, 110], brightness: 25)),
-    ("unterwasser", "Unterwasser", Command(kind: "effect", effect: 0x94, speed: 20, brightness: 60)),
-    ("magie", "Arkane Magie", Command(kind: "effect", effect: 0x90, speed: 35, brightness: 70)),
-    ("gift", "Gift & Untote", Command(kind: "color", rgb: [90, 255, 0], brightness: 40)),
-    ("gewitter", "Gewitter", Command(kind: "ambience", speed: 50, brightness: 100, ambience: "lightning")),
-    ("kampf", "Kampf", Command(kind: "effect", effect: 0x8B, speed: 65, brightness: 100)),
-    ("boss", "Bosskampf", Command(kind: "effect", effect: 0x93, speed: 80, brightness: 100)),
-].map { id, name, state in
+    ("taverne", Command(kind: "white", white: [100, 35], brightness: 70)),
+    ("kamin", Command(kind: "ambience", speed: 50, brightness: 80, ambience: "fire")),
+    ("kerzen", Command(kind: "ambience", speed: 40, brightness: 45, ambience: "candle")),
+    ("tag", Command(kind: "white", white: [20, 100], brightness: 100)),
+    ("wald", Command(kind: "color", rgb: [40, 160, 20], brightness: 55)),
+    ("dungeon", Command(kind: "color", rgb: [20, 30, 110], brightness: 25)),
+    ("unterwasser", Command(kind: "effect", effect: 0x94, speed: 20, brightness: 60)),
+    ("magie", Command(kind: "effect", effect: 0x90, speed: 35, brightness: 70)),
+    ("gift", Command(kind: "color", rgb: [90, 255, 0], brightness: 40)),
+    ("gewitter", Command(kind: "ambience", speed: 50, brightness: 100, ambience: "lightning")),
+    ("kampf", Command(kind: "effect", effect: 0x8B, speed: 65, brightness: 100)),
+    ("boss", Command(kind: "effect", effect: 0x93, speed: 80, brightness: 100)),
+].map { id, state in
     var state = state
     state.sound = id
-    return Scene(id: id, name: name, builtin: true, state: state)
+    return Scene(id: id, name: id, builtin: true, state: state)
 }
 
 struct Snapshot: Encodable {
     let state: LampState
     let connected: Bool
     let scenes: [Scene]
-    let effects: [EffectGroup]
-    let ambiences: OrderedNames
-
-    struct OrderedNames: Encodable {
-        let pairs: KeyValuePairs<String, String>
-
-        struct Key: CodingKey {
-            var stringValue: String
-            var intValue: Int? { nil }
-            init(stringValue: String) { self.stringValue = stringValue }
-            init?(intValue: Int) { nil }
-        }
-
-        func encode(to encoder: Encoder) throws {
-            var c = encoder.container(keyedBy: Key.self)
-            for (key, name) in pairs { try c.encode(name, forKey: Key(stringValue: key)) }
-        }
-    }
 }
 
 // MARK: - Controller
@@ -128,8 +86,7 @@ final class Controller {
     }
 
     var snapshot: Snapshot {
-        Snapshot(state: state, connected: lamp.connected, scenes: scenes,
-                 effects: effects, ambiences: .init(pairs: ambiences))
+        Snapshot(state: state, connected: lamp.connected, scenes: scenes)
     }
 
     // Scenes
@@ -206,7 +163,7 @@ final class Controller {
 
         if !frames.isEmpty { lamp.send(frames.reduce(Data(), +)) }
 
-        if let name = req.ambience, ambiences.contains(where: { $0.key == name }) {
+        if let name = req.ambience, ambiences.contains(name) {
             startAmbience(name)
         }
     }

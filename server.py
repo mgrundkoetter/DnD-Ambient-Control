@@ -17,18 +17,17 @@ ROOT = Path(__file__).parent
 SCENES_FILE = ROOT / "scenes.json"
 PORT = 8765
 
-EFFECTS = [
-    {"group": "Sprung", "items": [
-        [0x87, "RGB"], [0x88, "7 Farben"]]},
-    {"group": "Verlauf", "items": [
-        [0x89, "RGB"], [0x8A, "7 Farben"], [0x92, "Rot ↔ Grün"], [0x93, "Rot ↔ Blau"], [0x94, "Grün ↔ Blau"]]},
-    {"group": "Pulsieren", "items": [
-        [0x8B, "Rot"], [0x8C, "Grün"], [0x8D, "Blau"], [0x8E, "Gelb"], [0x8F, "Cyan"], [0x90, "Magenta"], [0x91, "Weiß"]]},
-    {"group": "Strobe", "items": [
-        [0x95, "7 Farben"], [0x96, "Rot"], [0x97, "Grün"], [0x98, "Blau"], [0x99, "Gelb"], [0x9A, "Cyan"], [0x9B, "Magenta"], [0x9C, "Weiß"]]},
-]
+# Labels for the terminal log. The UI carries its own translated catalog.
 
-EFFECT_NAMES = {code: f"{g['group']} {name}" for g in EFFECTS for code, name in g["items"]}
+EFFECT_NAMES = {
+    0x87: "Sprung RGB", 0x88: "Sprung 7 Farben",
+    0x89: "Verlauf RGB", 0x8A: "Verlauf 7 Farben", 0x92: "Verlauf Rot ↔ Grün", 0x93: "Verlauf Rot ↔ Blau",
+    0x94: "Verlauf Grün ↔ Blau",
+    0x8B: "Pulsieren Rot", 0x8C: "Pulsieren Grün", 0x8D: "Pulsieren Blau", 0x8E: "Pulsieren Gelb",
+    0x8F: "Pulsieren Cyan", 0x90: "Pulsieren Magenta", 0x91: "Pulsieren Weiß",
+    0x95: "Strobe 7 Farben", 0x96: "Strobe Rot", 0x97: "Strobe Grün", 0x98: "Strobe Blau", 0x99: "Strobe Gelb",
+    0x9A: "Strobe Cyan", 0x9B: "Strobe Magenta", 0x9C: "Strobe Weiß",
+}
 
 AMBIENCES = {"fire": "Kaminfeuer", "candle": "Kerzenschein", "lightning": "Gewitter"}
 
@@ -232,11 +231,17 @@ class Controller:
     def snapshot(self) -> dict:
         return {
             "state": self.state, "connected": self.lamp.connected,
-            "scenes": self.scenes, "effects": EFFECTS, "ambiences": AMBIENCES,
+            "scenes": self.scenes,
         }
 
 
 ctl = Controller()
+
+STATIC = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
+    "/sound.js": ("sound.js", "text/javascript; charset=utf-8"),
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -259,10 +264,9 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length) or b"{}")
 
     def do_GET(self):
-        if self.path == "/":
-            self._send(200, (ROOT / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif self.path == "/sound.js":
-            self._send(200, (ROOT / "web" / "sound.js").read_bytes(), "text/javascript; charset=utf-8")
+        if self.path in STATIC:
+            name, ctype = STATIC[self.path]
+            self._send(200, (ROOT / "web" / name).read_bytes(), ctype)
         elif self.path == "/api/state":
             self._json()
         else:

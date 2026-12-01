@@ -1,0 +1,102 @@
+# Lampen
+
+[English](README.md) · **Deutsch**
+
+Steuerung für die akkubetriebenen Par-Lights **Oloaxolx ZQ01248EU** (6 in 1 RGBAW+UV), als Ersatz für die Hersteller-App „LED LAMP“. Gebaut für DnD-Abende: Stimmungsszenen mit Licht und passendem Sound, Gewitter mit Donner synchron zum Blitz.
+
+## Funktionen
+
+- An/Aus, Helligkeit, Farbe (Farbtupfer, Farbton, Sättigung)
+- Weißton: Amber- und Weiß-LEDs getrennt regelbar, Presets von Kerzenwarm bis Kaltweiß
+- Alle eingebauten Effekte der Lampe (Sprung, Verlauf, Pulsieren, Strobe) mit Tempo
+- Atmo-Effekte, die die App selbst animiert: Kaminfeuer, Kerzenschein, Gewitter
+- 12 fertige Szenen (Taverne, Dungeon, Kampf, Bosskampf …), eigene Szenen speicherbar
+- Synthetisierte Soundkulisse pro Szene, Lautstärke und Stummschalter
+- Oberfläche auf Deutsch und Englisch: folgt der Systemsprache, umschaltbar unten in der App
+
+## Aufbau
+
+Die App spricht nur mit **einer** Lampe, dem Master. Der verteilt alles per Funk-DMX an die übrigen Lampen.
+
+| Schritt | Wo |
+|---|---|
+| Eine Lampe auf WLAN-Modus stellen (`WIFI` im Menü) | Master |
+| Übrige Lampen im Sync-/Slave-Modus betreiben | Slaves |
+| Mac mit dem WLAN `LED-xxx` des Masters verbinden | Mac |
+
+Internet läuft parallel weiter, wenn der Mac per Kabel im Netz hängt.
+
+## Mac-App
+
+Voraussetzung: Xcode bzw. die Xcode Command Line Tools.
+
+```sh
+./build-app.sh
+open Lampen.app
+```
+
+Beim ersten Start fragt macOS nach Zugriff aufs lokale Netzwerk, diesen erlauben. Die App lässt sich danach in den Programme-Ordner ziehen.
+
+- Eigene Szenen liegen unter `~/Library/Application Support/Lampen/scenes.json`.
+- Nach Änderungen an `web/` oder `macos/` einfach `./build-app.sh` erneut ausführen.
+
+## Browser-Variante
+
+Alternative ohne Build, z. B. zur Bedienung vom iPhone aus:
+
+```sh
+caffeinate -i python3 server.py
+```
+
+- Öffnet `http://localhost:8765` automatisch und zeigt im Terminal einen Live-Status.
+- Vom iPhone im selben Lampen-WLAN: `http://<Mac-IP>:8765`, z. B. `http://192.168.2.5:8765`.
+- Eigene Szenen liegen hier in `scenes.json` im Projektordner.
+- Einschränkung: Der Donner läuft im Browser nicht synchron zum Blitz, sondern zufällig.
+
+## Protokoll
+
+Der Master ist unter `192.168.2.3`, TCP-Port `5000` erreichbar. Ein Handshake ist nicht nötig. Jeder Befehl umfasst 9 Bytes, das ist das ELK-BLEDOM-Format:
+
+```
+7e ff <6 Nutzbytes, mit ff aufgefüllt> ef
+```
+
+| Befehl | Nutzbytes | Werte |
+|---|---|---|
+| An / Aus | `04 01` / `04 00` | |
+| Farbe | `05 03 RR GG BB 01` | 0–255 |
+| Weißton | `05 02 AA WW` | Amber, Weiß je 0–100 |
+| Helligkeit | `01 XX` | 0–100 |
+| Effekt | `03 XX 03` | `0x87`–`0x9c` |
+| Tempo | `02 XX` | 0–100 |
+
+Ein Farbbefehl schaltet Amber und Weiß automatisch ab. Ermittelt wurde das Protokoll per Mitschnitt der Original-App (`rvictl` + `tcpdump`).
+
+Einzelbefehle zum Testen:
+
+```sh
+python3 probe.py rgb 255 0 0
+python3 probe.py white 100 40
+python3 probe.py effect 89
+```
+
+## Struktur
+
+| Pfad | Inhalt |
+|---|---|
+| `web/index.html` | Oberfläche, gemeinsam für App und Browser |
+| `web/i18n.js` | Texte der Oberfläche auf Englisch und Deutsch |
+| `web/sound.js` | Soundkulissen (Web Audio, keine Audiodateien) |
+| `macos/` | Swift-App: Fenster, Lampenverbindung, Szenen, Atmo-Effekte |
+| `build-app.sh` | Baut `Lampen.app` inkl. Icon |
+| `server.py`, `lamp.py` | Python-Server für die Browser-Variante |
+| `probe.py` | Einzelbefehle an die Lampe schicken |
+
+Das Herstellerhandbuch liegt der Lampe bei und ist aus urheberrechtlichen Gründen nicht im Repo.
+
+## Bekannte Grenzen
+
+- Die IP des Masters ist fest eingetragen, in `lamp.py` und `macos/Sources/LampConnection.swift`.
+- UV ist über das WLAN-Protokoll nicht ansteuerbar.
+- Die Slaves spiegeln den Master, alle Lampen leuchten also gleich.
+- Verifiziert sind nur die Effekte `0x89` und `0x95`, die übrigen folgen der bekannten ELK-BLEDOM-Belegung.

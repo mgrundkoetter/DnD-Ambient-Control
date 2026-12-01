@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -119,59 +119,60 @@
   .big-buttons .scene { aspect-ratio: 1.3; }
   #speed-row { display: none; }
   .panel-effect.active ~ #speed-row, .panel-ambience.active ~ #speed-row { display: grid; }
+  footer { text-align: center; margin-top: 28px; }
 </style>
 </head>
 <body>
 
 <header>
   <h1>Lampen</h1>
-  <div class="status" id="status"><i></i><span>verbinde …</span></div>
-  <button id="mute" class="round" aria-label="Sound an/aus">
+  <div class="status" id="status"><i></i><span data-i18n="status.connecting"></span></div>
+  <button id="mute" class="round" data-i18n-aria="aria.mute">
     <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>
       <path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
       <path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/>
     </svg>
   </button>
-  <button id="power" class="round" aria-label="An/Aus">
+  <button id="power" class="round" data-i18n-aria="aria.power">
     <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
   </button>
 </header>
 
 <div class="slider" style="margin-top:20px">
-  <label for="brightness">Helligkeit</label>
+  <label for="brightness" data-i18n="brightness"></label>
   <input type="range" id="brightness" min="0" max="100">
   <output id="brightness-out"></output>
 </div>
 <div class="slider">
-  <label for="volume">Sound</label>
+  <label for="volume" data-i18n="sound"></label>
   <input type="range" id="volume" min="0" max="100">
   <output id="volume-out"></output>
 </div>
 
 <div class="row-head">
-  <h2>Szenen</h2>
-  <button class="link" id="edit">Bearbeiten</button>
+  <h2 data-i18n="scenes"></h2>
+  <button class="link" id="edit"></button>
 </div>
 <div class="scenes" id="scenes"></div>
 
 <div class="tabs" id="tabs">
-  <button data-tab="color">Farbe</button>
-  <button data-tab="white">Weiß</button>
-  <button data-tab="effect">Effekte</button>
-  <button data-tab="ambience">Atmo</button>
+  <button data-tab="color" data-i18n="tab.color"></button>
+  <button data-tab="white" data-i18n="tab.white"></button>
+  <button data-tab="effect" data-i18n="tab.effect"></button>
+  <button data-tab="ambience" data-i18n="tab.ambience"></button>
 </div>
 
 <section class="panel panel-color" data-panel="color">
   <div class="swatches" id="swatches"></div>
-  <div class="slider"><label for="hue">Farbton</label><input type="range" id="hue" min="0" max="359"><output></output></div>
-  <div class="slider"><label for="sat">Sättigung</label><input type="range" id="sat" min="0" max="100"><output></output></div>
+  <div class="slider"><label for="hue" data-i18n="hue"></label><input type="range" id="hue" min="0" max="359"><output></output></div>
+  <div class="slider"><label for="sat" data-i18n="saturation"></label><input type="range" id="sat" min="0" max="100"><output></output></div>
 </section>
 
 <section class="panel panel-white" data-panel="white">
   <div class="chips" id="white-presets"></div>
-  <div class="slider"><label for="amber">Amber</label><input type="range" id="amber" min="0" max="100"><output id="amber-out"></output></div>
-  <div class="slider"><label for="cold">Weiß</label><input type="range" id="cold" min="0" max="100"><output id="cold-out"></output></div>
+  <div class="slider"><label for="amber" data-i18n="amber"></label><input type="range" id="amber" min="0" max="100"><output id="amber-out"></output></div>
+  <div class="slider"><label for="cold" data-i18n="white"></label><input type="range" id="cold" min="0" max="100"><output id="cold-out"></output></div>
 </section>
 
 <section class="panel panel-effect" data-panel="effect">
@@ -183,11 +184,14 @@
 </section>
 
 <div class="slider panel active" id="speed-row" style="margin-top:10px">
-  <label for="speed">Tempo</label>
+  <label for="speed" data-i18n="speed"></label>
   <input type="range" id="speed" min="0" max="100">
   <output id="speed-out"></output>
 </div>
 
+<footer><button class="link" id="lang"></button></footer>
+
+<script src="i18n.js"></script>
 <script src="sound.js"></script>
 <script>
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -197,6 +201,25 @@ let app = null;           // last server snapshot
 let tab = null;           // visible panel
 let dragging = null;      // slider under the finger, not overwritten by refreshes
 let activeScene = null;
+let statusKey = ["status.connecting", false];
+
+// Catalog: the lamp's built-in programs and the app's own ambiences
+
+const EFFECTS = [
+  { group: "jump", items: [[0x87, "rgb"], [0x88, "seven"]] },
+  { group: "fade", items: [[0x89, "rgb"], [0x8A, "seven"], [0x92, "red-green"], [0x93, "red-blue"], [0x94, "green-blue"]] },
+  { group: "pulse", items: [[0x8B, "red"], [0x8C, "green"], [0x8D, "blue"], [0x8E, "yellow"], [0x8F, "cyan"], [0x90, "magenta"], [0x91, "white"]] },
+  { group: "strobe", items: [[0x95, "seven"], [0x96, "red"], [0x97, "green"], [0x98, "blue"], [0x99, "yellow"], [0x9A, "cyan"], [0x9B, "magenta"], [0x9C, "white"]] },
+];
+const AMBIENCES = ["fire", "candle", "lightning"];
+const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter" };
+const WHITE_PRESETS = { candle: [100, 0], warm: [100, 40], neutral: [60, 100], cold: [0, 100], full: [100, 100] };
+
+function effectName(key) {
+  if (key === "rgb" || key === "seven") return t("effect." + key);
+  return key.split("-").map(c => t("color." + c)).join(" ↔ ");
+}
+const sceneName = scene => scene.builtin ? t("scene." + scene.id) : scene.name;
 
 // Networking: requests run in order; sliders are throttled per key.
 // Inside the Mac app the same routes go through the native "lamp" bridge instead of HTTP.
@@ -210,7 +233,7 @@ const transport = (method, path, body) => bridge
 let queue = Promise.resolve();
 function request(method, path, body) {
   queue = queue.then(() => transport(method, path, body).then(render)
-    .catch(() => setStatus(false, bridge ? "Fehler in der App" : "Server nicht erreichbar")));
+    .catch(() => setStatus(false, bridge ? "status.appError" : "status.serverUnreachable")));
   return queue;
 }
 const set = payload => request("POST", "/api/set", payload);
@@ -245,21 +268,20 @@ function whiteColor([a, w]) {
   return css(amber.map((v, i) => Math.round((v * a + cold[i] * w) / sum)));
 }
 
-const NAMED = { "Rot": "#e33", "Grün": "#3c4", "Blau": "#36f", "Gelb": "#fd3", "Cyan": "#3df", "Magenta": "#e3e", "Weiß": "#f4f4f4" };
+const HEX = { red: "#e33", green: "#3c4", blue: "#36f", yellow: "#fd3", cyan: "#3df", magenta: "#e3e", white: "#f4f4f4" };
 const RAINBOW = "#e33, #f93, #fd3, #3c4, #3df, #36f, #e3e";
 function effectPreview(code) {
-  for (const g of app.effects) for (const [c, name] of g.items) if (c === code) {
-    if (name === "RGB") return `linear-gradient(135deg, #e33, #3c4, #36f)`;
-    if (name === "7 Farben") return `linear-gradient(135deg, ${RAINBOW})`;
-    const parts = name.split(" ↔ ").map(n => NAMED[n]);
+  for (const g of EFFECTS) for (const [c, key] of g.items) if (c === code) {
+    if (key === "rgb") return "linear-gradient(135deg, #e33, #3c4, #36f)";
+    if (key === "seven") return `linear-gradient(135deg, ${RAINBOW})`;
+    const parts = key.split("-").map(c => HEX[c]);
     if (parts.length === 2) return `linear-gradient(135deg, ${parts[0]}, ${parts[1]})`;
-    return g.group === "Strobe"
+    return g.group === "strobe"
       ? `repeating-linear-gradient(135deg, ${parts[0]} 0 10px, #111 10px 20px)`
       : `radial-gradient(circle at 30% 30%, ${parts[0]}, #111)`;
   }
   return "#333";
 }
-const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter" };
 const AMBIENCE_PREVIEW = {
   fire: "radial-gradient(circle at 50% 110%, #ffd257, #f26a1b 40%, #5a1205 85%)",
   candle: "radial-gradient(circle at 50% 100%, #ffe7a3, #e8963a 45%, #3a2410 90%)",
@@ -274,9 +296,10 @@ function preview(s) {
 
 // Rendering
 
-function setStatus(ok, text) {
+function setStatus(ok, key) {
+  statusKey = [key, ok];
   $("#status").classList.toggle("ok", ok);
-  $("#status span").textContent = text;
+  $("#status span").textContent = t(key);
 }
 
 function setSlider(id, value) {
@@ -290,7 +313,7 @@ function setSlider(id, value) {
 function render(snapshot) {
   app = snapshot;
   const s = app.state;
-  setStatus(app.connected, app.connected ? "verbunden" : "Lampe nicht erreichbar");
+  setStatus(app.connected, app.connected ? "status.connected" : "status.lampUnreachable");
   $("#power").classList.toggle("on", s.on);
 
   setSlider("brightness", s.brightness);
@@ -303,10 +326,15 @@ function render(snapshot) {
 
   if (!tab) showTab(s.kind);
   renderScenes();
+  markActive();
+}
+
+function markActive() {
+  const s = app?.state;
+  if (!s) return;
   $$(".swatch").forEach(el => el.classList.toggle("active", s.kind === "color" && el.dataset.rgb === s.rgb.join(",")));
   $$("#effects .chip").forEach(el => el.classList.toggle("active", s.kind === "effect" && +el.dataset.code === s.effect));
   $$("#ambiences .scene").forEach(el => el.classList.toggle("active", s.kind === "ambience" && el.dataset.name === s.ambience));
-  if (!$("#effects").childElementCount) renderEffects();
 }
 
 function renderScenes() {
@@ -316,11 +344,11 @@ function renderScenes() {
     const el = document.createElement("button");
     el.className = "scene" + (scene.id === activeScene ? " active" : "");
     el.style.setProperty("--preview", preview(scene.state));
-    el.innerHTML = `<span></span>${scene.builtin ? "" : '<b class="del" aria-label="Löschen">×</b>'}`;
-    el.querySelector("span").textContent = scene.name;
+    el.innerHTML = `<span></span>${scene.builtin ? "" : `<b class="del" aria-label="${t("aria.delete")}">×</b>`}`;
+    el.querySelector("span").textContent = sceneName(scene);
     el.onclick = e => {
       if (e.target.classList.contains("del")) {
-        if (confirm(`Szene „${scene.name}“ löschen?`)) request("DELETE", "/api/scenes/" + scene.id);
+        if (confirm(t("confirm.deleteScene", { name: scene.name }))) request("DELETE", "/api/scenes/" + scene.id);
         return;
       }
       activeScene = scene.id;
@@ -332,40 +360,66 @@ function renderScenes() {
   }
   const add = document.createElement("button");
   add.className = "scene add";
-  add.textContent = "+ Aktuelles speichern";
+  add.textContent = t("scene.save");
   add.onclick = () => {
-    const name = prompt("Name der Szene:");
+    const name = prompt(t("prompt.sceneName"));
     if (name) request("POST", "/api/scenes", { name, sound: Sound.current });
   };
   root.append(add);
 }
 
-function renderEffects() {
-  const root = $("#effects");
-  for (const g of app.effects) {
-    root.insertAdjacentHTML("beforeend", `<div class="group-label">${g.group}</div>`);
+function chip(label, onclick) {
+  const b = document.createElement("button");
+  b.className = "chip";
+  b.textContent = label;
+  b.onclick = () => { activeScene = null; onclick(); };
+  return b;
+}
+
+function renderControls() {
+  const presets = $("#white-presets");
+  presets.innerHTML = "";
+  for (const [key, white] of Object.entries(WHITE_PRESETS)) presets.append(chip(t("preset." + key), () => set({ white })));
+
+  const effects = $("#effects");
+  effects.innerHTML = "";
+  for (const g of EFFECTS) {
+    const label = document.createElement("div");
+    label.className = "group-label";
+    label.textContent = t("group." + g.group);
     const chips = document.createElement("div");
     chips.className = "chips";
-    for (const [code, name] of g.items) {
-      const b = document.createElement("button");
-      b.className = "chip";
+    for (const [code, key] of g.items) {
+      const b = chip(effectName(key), () => set({ effect: code }));
       b.dataset.code = code;
-      b.textContent = name;
-      b.onclick = () => { activeScene = null; set({ effect: code }); };
       chips.append(b);
     }
-    root.append(chips);
+    effects.append(label, chips);
   }
+
   const amb = $("#ambiences");
-  for (const [key, name] of Object.entries(app.ambiences)) {
+  amb.innerHTML = "";
+  for (const key of AMBIENCES) {
     const b = document.createElement("button");
     b.className = "scene";
     b.dataset.name = key;
     b.style.setProperty("--preview", AMBIENCE_PREVIEW[key]);
-    b.innerHTML = `<span>${name}</span>`;
+    b.innerHTML = "<span></span>";
+    b.querySelector("span").textContent = t("ambience." + key);
     b.onclick = () => { activeScene = null; Sound.play(AMBIENCE_SOUND[key]); set({ ambience: key }); };
     amb.append(b);
   }
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  $$("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
+  $("#edit").textContent = t($("#scenes").classList.contains("editing") ? "done" : "edit");
+  $("#lang").textContent = t("lang.other");
+  setStatus(statusKey[1], statusKey[0]);
+  renderControls();
+  if (app) { renderScenes(); markActive(); }
 }
 
 function showTab(name) {
@@ -389,21 +443,17 @@ for (const rgb of SWATCHES) {
   $("#swatches").append(b);
 }
 
-const WHITE_PRESETS = { "Kerzenwarm": [100, 0], "Warmweiß": [100, 40], "Neutral": [60, 100], "Kaltweiß": [0, 100], "Volle Kraft": [100, 100] };
-for (const [name, white] of Object.entries(WHITE_PRESETS)) {
-  const b = document.createElement("button");
-  b.className = "chip";
-  b.textContent = name;
-  b.onclick = () => { activeScene = null; set({ white }); };
-  $("#white-presets").append(b);
-}
-
 $$("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $("#power").onclick = () => {
   const on = !app?.state.on;
   if (!on) Sound.stop();
   set({ on });
 };
+$("#edit").onclick = () => {
+  const editing = $("#scenes").classList.toggle("editing");
+  $("#edit").textContent = t(editing ? "done" : "edit");
+};
+$("#lang").onclick = () => { setLang(lang === "de" ? "en" : "de"); applyLang(); };
 
 // The Mac app reports each lightning flash so thunder lands with it
 window.lampEvent = (type, flashes) => { if (type === "flash") Sound.thunder(flashes); };
@@ -431,10 +481,6 @@ volume.addEventListener("input", () => {
   Sound.setVolume(volume.value / 100);
   try { localStorage.setItem("volume", volume.value); } catch {}
 });
-$("#edit").onclick = () => {
-  const editing = $("#scenes").classList.toggle("editing");
-  $("#edit").textContent = editing ? "Fertig" : "Bearbeiten";
-};
 
 function bindSlider(id, toPayload, key = id) {
   const el = $("#" + id);
@@ -461,6 +507,7 @@ bindSlider("sat", colorPayload, "color");
 bindSlider("amber", whitePayload, "white");
 bindSlider("cold", whitePayload, "white");
 
+applyLang();
 request("GET", "/api/state");
 setInterval(() => { if (!dragging) request("GET", "/api/state"); }, 5000);
 </script>

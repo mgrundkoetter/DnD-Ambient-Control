@@ -1,6 +1,10 @@
 import AppKit
 import WebKit
 
+/// Native strings follow the system language; the page gets it as its default too.
+let language = Bundle.main.preferredLocalizations.first == "de" ? "de" : "en"
+func L(_ en: String, _ de: String) -> String { language == "de" ? de : en }
+
 /// Window hosting web/index.html. The page talks to `Controller` through the "lamp" message handler,
 /// using the same routes as the Python server.
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKUIDelegate {
@@ -12,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "lamp")
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.appLanguage = '\(language)'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.uiDelegate = self
@@ -79,8 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                  completionHandler: @escaping (String?) -> Void) {
         let alert = NSAlert()
         alert.messageText = prompt
-        alert.addButton(withTitle: "Speichern")
-        alert.addButton(withTitle: "Abbrechen")
+        alert.addButton(withTitle: L("Save", "Speichern"))
+        alert.addButton(withTitle: L("Cancel", "Abbrechen"))
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         field.stringValue = defaultText ?? ""
         alert.accessoryView = field
@@ -95,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let alert = NSAlert()
         alert.messageText = message
         alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Abbrechen")
+        alert.addButton(withTitle: L("Cancel", "Abbrechen"))
         alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
 }
@@ -107,23 +113,23 @@ func makeMenu() -> NSMenu {
 
     let appItem = NSMenuItem()
     appItem.submenu = NSMenu()
-    appItem.submenu!.addItem(withTitle: "Lampen ausblenden", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    appItem.submenu!.addItem(withTitle: L("Hide Lampen", "Lampen ausblenden"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     appItem.submenu!.addItem(.separator())
-    appItem.submenu!.addItem(withTitle: "Lampen beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    appItem.submenu!.addItem(withTitle: L("Quit Lampen", "Lampen beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     main.addItem(appItem)
 
     let editItem = NSMenuItem()
-    editItem.submenu = NSMenu(title: "Bearbeiten")
-    editItem.submenu!.addItem(withTitle: "Ausschneiden", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-    editItem.submenu!.addItem(withTitle: "Kopieren", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-    editItem.submenu!.addItem(withTitle: "Einsetzen", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-    editItem.submenu!.addItem(withTitle: "Alles auswählen", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    editItem.submenu = NSMenu(title: L("Edit", "Bearbeiten"))
+    editItem.submenu!.addItem(withTitle: L("Cut", "Ausschneiden"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    editItem.submenu!.addItem(withTitle: L("Copy", "Kopieren"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    editItem.submenu!.addItem(withTitle: L("Paste", "Einsetzen"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    editItem.submenu!.addItem(withTitle: L("Select All", "Alles auswählen"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     main.addItem(editItem)
 
     let windowItem = NSMenuItem()
-    windowItem.submenu = NSMenu(title: "Fenster")
-    windowItem.submenu!.addItem(withTitle: "Schließen", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    windowItem.submenu!.addItem(withTitle: "Im Dock ablegen", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    windowItem.submenu = NSMenu(title: L("Window", "Fenster"))
+    windowItem.submenu!.addItem(withTitle: L("Close", "Schließen"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    windowItem.submenu!.addItem(withTitle: L("Minimize", "Im Dock ablegen"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
     main.addItem(windowItem)
 
     return main
