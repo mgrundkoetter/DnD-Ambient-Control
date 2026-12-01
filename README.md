@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-Control app for the battery-powered **Oloaxolx ZQ01248EU** par lights (6-in-1 RGBAW+UV), replacing the vendor's "LED LAMP" app. Built for D&D nights, with mood scenes that pair light and sound and a thunderstorm whose thunder lands with each flash.
+Control app for the battery-powered **Oloaxolx ZQ01248EU** par lights (6-in-1 RGBAW+UV), replacing the vendor's ["LED LAMP" app](https://apps.apple.com/app/id1449109039). Built for D&D nights, with mood scenes that pair light and sound and a thunderstorm whose thunder lands with each flash.
 
 ## Features
 
