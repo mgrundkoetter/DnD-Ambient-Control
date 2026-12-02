@@ -2,8 +2,10 @@
 """Web control for the lamps. Run: python3 server.py (opens http://localhost:8765)"""
 
 import json
+import os
 import random
 import re
+import sys
 import threading
 import time
 import uuid
@@ -13,9 +15,30 @@ from pathlib import Path
 
 import lamp
 
-ROOT = Path(__file__).parent
-SCENES_FILE = ROOT / "scenes.json"
 PORT = 8765
+APP_NAME = "DnD-Ambient-Control"
+
+# A PyInstaller build unpacks web/ into a temp dir, so scenes go to the user's data dir there.
+
+FROZEN = getattr(sys, "frozen", False)
+WEB = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "web"
+
+
+def scenes_file() -> Path:
+    if not FROZEN:
+        return Path(__file__).parent / "scenes.json"
+    if sys.platform == "win32":
+        base = Path(os.environ["APPDATA"])
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library/Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    folder = base / APP_NAME
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "scenes.json"
+
+
+SCENES_FILE = scenes_file()
 
 # Labels for the terminal log. The UI carries its own translated catalog.
 
@@ -93,7 +116,7 @@ def describe(req: dict) -> tuple[str, str | None] | None:
 
 class Controller:
     def __init__(self):
-        self.lamp = lamp.Lamp(on_status=lambda ok: log("Lampe verbunden" if ok else "Lampe nicht erreichbar – ist der Mac im LED-WLAN?"))
+        self.lamp = lamp.Lamp(on_status=lambda ok: log("Lampe verbunden" if ok else "Lampe nicht erreichbar – ist der Rechner im LED-WLAN?"))
         self.lock = threading.Lock()
         self.state = {
             "on": True, "kind": "color", "rgb": [255, 255, 255], "white": [0, 100],
@@ -106,13 +129,13 @@ class Controller:
     # Scenes
 
     def _load_scenes(self) -> list[dict]:
-        own = json.loads(SCENES_FILE.read_text()) if SCENES_FILE.exists() else []
+        own = json.loads(SCENES_FILE.read_text(encoding="utf-8")) if SCENES_FILE.exists() else []
         builtin = [{"id": i, "name": n, "builtin": True, "state": {**s, "sound": i}} for i, n, s in BUILTIN_SCENES]
         return builtin + own
 
     def _save_scenes(self) -> None:
         own = [s for s in self.scenes if not s.get("builtin")]
-        SCENES_FILE.write_text(json.dumps(own, indent=2, ensure_ascii=False))
+        SCENES_FILE.write_text(json.dumps(own, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def add_scene(self, name: str, sound: str | None = None) -> None:
         s = self.state
@@ -266,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in STATIC:
             name, ctype = STATIC[self.path]
-            self._send(200, (ROOT / "web" / name).read_bytes(), ctype)
+            self._send(200, (WEB / name).read_bytes(), ctype)
         elif self.path == "/api/state":
             self._json()
         else:
@@ -293,14 +316,24 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    url = f"http://localhost:{PORT}"
     try:
         server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     except OSError:
+
+        # Already running, e.g. a second double-click: show that instance instead.
+
+        webbrowser.open(url)
         raise SystemExit(f"Port {PORT} ist belegt – läuft der Server schon in einem anderen Fenster?")
-    url = f"http://localhost:{PORT}"
-    print(f"DnD-Ambient-Control: {url}   (beenden mit Ctrl+C)\n")
+
+    # Lets the Windows console render the ANSI color swatches in the log.
+
+    if sys.platform == "win32":
+        os.system("")
+
+    print(f"{APP_NAME}: {url}   (beenden mit Ctrl+C)\n")
     if not ctl.lamp.send():
-        log("Lampe nicht erreichbar – ist der Mac im LED-WLAN?")
+        log("Lampe nicht erreichbar – ist der Rechner im LED-WLAN?")
     webbrowser.open(url)
     try:
         server.serve_forever()

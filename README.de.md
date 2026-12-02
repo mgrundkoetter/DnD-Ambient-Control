@@ -76,6 +76,20 @@ Beim ersten Start fragt macOS nach Zugriff aufs lokale Netzwerk, diesen erlauben
 - Eigene Szenen liegen unter `~/Library/Application Support/DnD-Ambient-Control/scenes.json`.
 - Nach Änderungen an `web/` oder `macos/` einfach `./build-app.sh` erneut ausführen.
 
+## Windows und Linux
+
+Download aus dem [aktuellen Release](https://github.com/mgrundkoetter/DnD-Ambient-Control/releases/latest):
+
+| System | Datei | Start |
+|---|---|---|
+| Windows | `DnD-Ambient-Control-windows.exe` | Doppelklick. SmartScreen warnt, weil die Datei nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“. |
+| Linux | `DnD-Ambient-Control-linux.tar.gz` | `tar -xzf DnD-Ambient-Control-linux.tar.gz && ./DnD-Ambient-Control` |
+
+- Das ist die Browser-Variante als einzelne Datei, Python muss nicht installiert sein.
+- Ein Konsolenfenster zeigt den Live-Status. Schließen beendet die App.
+- Eigene Szenen liegen unter `%APPDATA%\DnD-Ambient-Control\scenes.json` (Windows) bzw. `~/.local/share/DnD-Ambient-Control/scenes.json` (Linux).
+- GitHub Actions baut beide Dateien bei jedem Push (`.github/workflows/build.yml`). Ein `v*`-Tag hängt sie an das zugehörige Release.
+
 ## Browser-Variante
 
 Alternative ohne Build, z. B. zur Bedienung vom iPhone aus:
@@ -125,6 +139,8 @@ python3 probe.py effect 89
 | `web/sound.js` | Soundkulissen (Web Audio, keine Audiodateien) |
 | `macos/` | Swift-App: Fenster, Lampenverbindung, Szenen, Atmo-Effekte |
 | `build-app.sh` | Baut `DnD-Ambient-Control.app` inkl. Icon |
+| `.github/workflows/build.yml` | Baut die Windows- und Linux-Version |
+| `windows/AppIcon.ico` | Windows-Icon |
 | `server.py`, `lamp.py` | Python-Server für die Browser-Variante |
 | `probe.py` | Einzelbefehle an die Lampe schicken |
 

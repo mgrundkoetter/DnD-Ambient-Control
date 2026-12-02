@@ -76,6 +76,20 @@ On first launch macOS asks for local network access. Allow it. You can then move
 - Your own scenes are stored in `~/Library/Application Support/DnD-Ambient-Control/scenes.json`.
 - After changing `web/` or `macos/`, run `./build-app.sh` again.
 
+## Windows and Linux
+
+Download from the [latest release](https://github.com/mgrundkoetter/DnD-Ambient-Control/releases/latest):
+
+| System | File | Start |
+|---|---|---|
+| Windows | `DnD-Ambient-Control-windows.exe` | Double-click. SmartScreen warns because the file is unsigned: "More info" → "Run anyway". |
+| Linux | `DnD-Ambient-Control-linux.tar.gz` | `tar -xzf DnD-Ambient-Control-linux.tar.gz && ./DnD-Ambient-Control` |
+
+- It's the browser version packaged as a single file, so no Python install is needed.
+- A console window shows the live status. Closing it quits the app.
+- Your own scenes are stored in `%APPDATA%\DnD-Ambient-Control\scenes.json` (Windows) or `~/.local/share/DnD-Ambient-Control/scenes.json` (Linux).
+- GitHub Actions builds both files on every push (`.github/workflows/build.yml`). A `v*` tag attaches them to its release.
+
 ## Browser version
 
 This version needs no build. Use it, for example, to control the lamps from an iPhone:
@@ -125,6 +139,8 @@ python3 probe.py effect 89
 | `web/sound.js` | Soundscapes (Web Audio, no audio files) |
 | `macos/` | Swift app: window, lamp connection, scenes, ambiences |
 | `build-app.sh` | Builds `DnD-Ambient-Control.app`, icon included |
+| `.github/workflows/build.yml` | Builds the Windows and Linux versions |
+| `windows/AppIcon.ico` | Windows icon |
 | `server.py`, `lamp.py` | Python server for the browser version |
 | `probe.py` | Sends single commands to the lamp |
 
