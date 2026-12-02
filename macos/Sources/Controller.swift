@@ -12,6 +12,12 @@ struct Command: Codable {
     var ambience: String?
     var scene: String?
     var sound: String?  // soundscape played by the UI, stored with scenes only
+
+    // Requests only
+
+    var fade: Bool?
+    var moment: String?
+    var countdown: Int?
 }
 
 struct LampState: Codable {
@@ -63,11 +69,25 @@ let builtinScenes: [Scene] = [
     return Scene(id: id, name: id, builtin: true, state: state)
 }
 
+/// Moments: short light cues over the running scene, as (r, g, b, seconds) steps
+typealias Step = (r: Int, g: Int, b: Int, hold: Double)
+
+let moments: [String: [Step]] = [
+    "fireball": [(255, 120, 0, 0.08), (255, 200, 60, 0.08), (255, 80, 0, 0.15), (200, 40, 0, 0.2), (120, 20, 0, 0.3), (60, 10, 0, 0.4)],
+    "heal": [(60, 50, 10, 0.15), (140, 120, 30, 0.15), (220, 190, 60, 0.2), (255, 220, 90, 0.5), (200, 170, 60, 0.3), (120, 100, 30, 0.3), (60, 50, 15, 0.3)],
+    "trap": Array(repeating: [(255, 0, 0, 0.06), (0, 0, 0, 0.06)] as [Step], count: 5).flatMap { $0 } + [(255, 60, 0, 0.3)],
+    "teleport": [(150, 0, 255, 0.07), (0, 0, 0, 0.05), (200, 100, 255, 0.07), (0, 0, 0, 0.05), (150, 0, 255, 0.1), (255, 255, 255, 0.08), (40, 0, 80, 0.3)],
+    "nat20": [(255, 200, 40, 0.1), (255, 255, 255, 0.08), (255, 180, 0, 0.12), (255, 255, 200, 0.08), (255, 200, 40, 0.4), (255, 160, 0, 0.5)],
+    "nat1": [(80, 80, 120, 0.4), (50, 50, 90, 0.4), (30, 30, 60, 0.5), (10, 10, 30, 0.6)],
+]
+let countdownFinale: [Step] = [(255, 255, 255, 0.08), (255, 60, 0, 0.15), (255, 0, 0, 0.1), (0, 0, 0, 0.06), (255, 0, 0, 0.1), (120, 0, 0, 0.4), (40, 0, 0, 0.5)]
+
 struct Snapshot: Encodable {
     let state: LampState
     let connected: Bool
     let scenes: [Scene]
     let playlists: [String: String]
+    let countdown: Double?  // seconds left
 }
 
 // MARK: - Controller
@@ -79,7 +99,12 @@ final class Controller {
     private(set) var state = LampState()
     private var scenes: [Scene]
     private var playlists: [String: String]  // scene id → Spotify URI
-    private var ambienceToken = 0
+    private var countdown: (start: Date, end: Date)?
+
+    // Pending work checks its token on wake-up; bumping a token cancels that work.
+
+    private var animationToken = 0  // ambiences, moments, countdown
+    private var fadeToken = 0  // brightness ramps of scene transitions
 
     private static let dataDir: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -100,7 +125,9 @@ final class Controller {
     }
 
     var snapshot: Snapshot {
-        Snapshot(state: state, connected: lamp.connected, scenes: scenes, playlists: playlists)
+        let left = countdown?.end.timeIntervalSinceNow ?? 0
+        return Snapshot(state: state, connected: lamp.connected, scenes: scenes, playlists: playlists,
+                        countdown: left > 0 ? (left * 10).rounded() / 10 : nil)
     }
 
     // Scenes
@@ -147,12 +174,15 @@ final class Controller {
         if let id = req.scene {
             guard var cmd = scenes.first(where: { $0.id == id })?.state else { return }
             cmd.on = true
-            return apply(cmd)
+            return req.fade == true ? fadeIn(cmd) : apply(cmd)
         }
+        if let name = req.moment, let steps = moments[name] { return playMoment(steps) }
+        if let seconds = req.countdown { return startCountdown(seconds) }
 
         var frames: [Data] = []
 
         if let on = req.on {
+            fadeToken += 1
             state.on = on
             if !on { stopAmbience() }
             frames.append(Frame.power(on))
@@ -181,6 +211,7 @@ final class Controller {
             if state.kind == "effect" { frames.append(Frame.speed(state.speed)) }
         }
         if let brightness = req.brightness {
+            fadeToken += 1
             state.brightness = clamp(brightness, 0, 100)
             frames.append(Frame.brightness(state.brightness))
         }
@@ -192,18 +223,111 @@ final class Controller {
         }
     }
 
+    // MARK: Transitions
+
+    /// Dips to dark and back into the scene; after a blackout, the scene fades in slowly.
+    private func fadeIn(_ scene: Command) {
+        var target = scene
+        let level = target.brightness ?? state.brightness
+        target.brightness = nil
+        let reveal = !state.on
+        let land = {
+            if reveal { self.lamp.send(Frame.brightness(0)) }
+            self.apply(target)
+            self.state.brightness = level
+            self.ramp(from: 0, to: level, seconds: reveal ? 4 : 0.8)
+        }
+        if reveal { land() } else { ramp(from: state.brightness, to: 0, seconds: 0.4, then: land) }
+    }
+
+    private func ramp(from start: Int, to end: Int, seconds: Double, then done: (() -> Void)? = nil) {
+        fadeToken += 1
+        let token = fadeToken, steps = max(1, Int(seconds / 0.05))
+        func step(_ i: Int) {
+            lamp.send(Frame.brightness(start + (end - start) * i / steps))
+            guard i < steps else { done?(); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds / Double(steps)) { [weak self] in
+                if self?.fadeToken == token { step(i + 1) }
+            }
+        }
+        step(1)
+    }
+
+    // MARK: Moments and the countdown borrow the light, then hand it back to the scene
+
+    private func playMoment(_ steps: [Step]) {
+        fadeToken += 1
+        animationToken += 1
+        lamp.send(Frame.power(true) + Frame.brightness(100))
+        run(steps[...], animationToken) { self.restore() }
+    }
+
+    private func startCountdown(_ seconds: Int) {
+        fadeToken += 1
+        animationToken += 1
+        guard seconds > 0 else {
+            countdown = nil
+            return restore()
+        }
+        countdown = (Date(), Date() + Double(seconds))
+        runCountdown()
+    }
+
+    private func runCountdown() {
+        lamp.send(Frame.power(true) + Frame.brightness(100))
+        countdownTick(animationToken, phase: 0)
+    }
+
+    /// Glows from dim orange to bright red, pulsing faster towards zero, then bursts.
+    private func countdownTick(_ token: Int, phase: Double) {
+        guard let (start, end) = countdown else { return }
+        let left = end.timeIntervalSinceNow
+        guard left > 0 else { return run(countdownFinale[...], token) { self.restore() } }
+        let p = 1 - left / end.timeIntervalSince(start)
+        let k = (0.35 + 0.65 * p) * (0.6 + 0.4 * cos(2 * .pi * phase))
+        lamp.send(Frame.rgb(Int(255 * k), Int(110 * (1 - p) * k), 0))
+        after(0.1, token) { self.countdownTick(token, phase: phase + 0.1 / (2 - 1.6 * p)) }
+    }
+
+    private func run(_ steps: ArraySlice<Step>, _ token: Int, then done: @escaping () -> Void) {
+        guard let step = steps.first else { return done() }
+        lamp.send(Frame.rgb(step.r, step.g, step.b))
+        after(step.hold, token) { self.run(steps.dropFirst(), token, then: done) }
+    }
+
+    /// Re-sends the current state and resumes a running countdown or ambience.
+    private func restore() {
+        animationToken += 1
+        guard state.on else { return lamp.send(Frame.power(false)) }
+        var frames = Frame.brightness(state.brightness)
+        switch state.kind {
+        case "color": frames += Frame.rgb(state.rgb[0], state.rgb[1], state.rgb[2])
+        case "white": frames += Frame.white(state.white[0], state.white[1])
+        case "effect": frames += Frame.effect(state.effect) + Frame.speed(state.speed)
+        default: break
+        }
+        lamp.send(frames)
+        if let countdown, countdown.end > Date() {
+            runCountdown()
+        } else if state.kind == "ambience", let name = state.ambience {
+            startAmbience(name)
+        }
+    }
+
     // MARK: Ambiences — animations the lamp has no built-in program for
 
+    /// A new light choice ends the ambience and the countdown.
     private func stopAmbience() {
-        ambienceToken += 1
+        animationToken += 1
         state.ambience = nil
+        countdown = nil
     }
 
     private func startAmbience(_ name: String) {
         stopAmbience()
         state.kind = "ambience"
         state.ambience = name
-        let token = ambienceToken
+        let token = animationToken
         switch name {
         case "fire": flicker(token, green: 60...105, intensity: 0.7...1.0, delay: 0.08...0.22)
         case "candle": flicker(token, green: 85...120, intensity: 0.75...1.0, delay: 0.12...0.35)
@@ -219,7 +343,7 @@ final class Controller {
 
     private func after(_ seconds: Double, _ token: Int, _ work: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            if self?.ambienceToken == token { work() }
+            if self?.animationToken == token { work() }
         }
     }
 
@@ -253,14 +377,8 @@ final class Controller {
     /// Lub-dub: a strong and a weaker red pulse, each fading in two steps, then a rest.
     private func heartbeat(_ token: Int) {
         onCue?("beat", 1)
-        let steps = [255, 150].flatMap { peak in [(peak, 0.07), (peak * 2 / 5, 0.07), (40, 0.12)] }
-        pulse(token, steps[...])
-    }
-
-    private func pulse(_ token: Int, _ steps: ArraySlice<(Int, Double)>) {
-        guard let (red, hold) = steps.first else { return after(0.6 * pace, token) { self.heartbeat(token) } }
-        lamp.send(Frame.rgb(red, 0, 0))
-        after(hold, token) { self.pulse(token, steps.dropFirst()) }
+        let steps: [Step] = [255, 150].flatMap { peak in [(peak, 0, 0, 0.07), (peak * 2 / 5, 0, 0, 0.07), (40, 0, 0, 0.12)] }
+        run(steps[...], token) { self.after(0.6 * self.pace, token) { self.heartbeat(token) } }
     }
 
     /// Swirls between violet and cyan, with a bright surge now and then.

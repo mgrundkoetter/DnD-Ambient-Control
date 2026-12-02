@@ -26,6 +26,8 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 - Weißton: Amber- und Weiß-LEDs getrennt regelbar, Presets von Kerzenwarm bis Kaltweiß
 - Alle eingebauten Effekte der Lampe (Sprung, Verlauf, Pulsieren, Strobe) mit Tempo
 - Atmo-Effekte, die die App selbst animiert: Kaminfeuer, Kerzenschein, Gewitter, Herzschlag, Portal
+- Momente: Feuerball, Heilung, Falle, Teleport, Nat 20, Nat 1 blitzen mit Licht und Klang über die laufende Szene
+- Weiche Szenenwechsel, Blackout mit langsamer Enthüllung und ein Countdown, der bis null immer röter glüht
 - 20 fertige Szenen (Taverne, Marktplatz, Tempel, Unterreich, Schiff auf See, Bosskampf …), eigene Szenen speicherbar
 - Synthetisierte Soundkulisse pro Szene, Lautstärke und Stummschalter
 - Mac-App: Spotify-Playlist pro Szene statt Synthi-Sound

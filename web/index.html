@@ -121,6 +121,17 @@
   .row-head { display: flex; align-items: baseline; justify-content: space-between; }
   .link { background: none; color: var(--muted); font-size: 14px; padding: 4px 0; }
 
+  /* Moments and countdown */
+
+  .moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .moments .scene { aspect-ratio: 2.2; padding: 8px 10px; font-size: 13px; }
+  .moments .blackout { border-color: var(--line); }
+  .countdown { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
+  .countdown .chips { margin: 0; }
+  .countdown-label { width: 84px; color: var(--muted); font-size: 14px; }
+  .countdown-run { display: flex; align-items: center; gap: 12px; }
+  #countdown-time { min-width: 64px; font: 600 22px/1 Cinzel, Georgia, serif; color: var(--red); font-variant-numeric: tabular-nums; }
+
   /* Tabs */
 
   .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-radius: 12px; padding: 4px; margin-top: 28px; }
@@ -235,6 +246,17 @@
 </div>
 <div class="scenes" id="scenes"></div>
 
+<h2 data-i18n="moments"></h2>
+<div class="moments" id="moments"></div>
+<div class="countdown">
+  <span class="countdown-label" data-i18n="countdown"></span>
+  <div class="chips" id="countdown-chips"></div>
+  <div class="countdown-run" id="countdown-run" hidden>
+    <output id="countdown-time"></output>
+    <button class="chip" id="countdown-cancel" data-i18n="countdown.cancel"></button>
+  </div>
+</div>
+
 <div class="tabs" id="tabs">
   <button data-tab="color" data-i18n="tab.color"></button>
   <button data-tab="white" data-i18n="tab.white"></button>
@@ -298,6 +320,16 @@ const EFFECTS = [
 ];
 const AMBIENCES = ["fire", "candle", "lightning", "heartbeat", "portal"];
 const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter", heartbeat: "herzschlag", portal: "portal" };
+const MOMENTS = ["fireball", "heal", "trap", "teleport", "nat20", "nat1"];
+const MOMENT_PREVIEW = {
+  fireball: "radial-gradient(circle at 30% 70%, #ffd257, #f26a1b 35%, #5a1205 80%)",
+  heal: "radial-gradient(circle at 50% 40%, #fff3b0, #d9a441 45%, #3a2a08 90%)",
+  trap: "repeating-linear-gradient(135deg, #c0201a 0 10px, #1a0505 10px 20px)",
+  teleport: "radial-gradient(circle, #f0e0ff 0 6%, #9600ff 35%, #14002a 80%)",
+  nat20: "radial-gradient(circle at 50% 35%, #fff, #ffc828 30%, #6a4500 85%)",
+  nat1: "linear-gradient(160deg, #50507a, #14141e)",
+};
+const COUNTDOWNS = [1, 3, 5, 10];
 const WHITE_PRESETS = { candle: [100, 0], warm: [100, 40], neutral: [60, 100], cold: [0, 100], full: [100, 100] };
 
 function effectName(key) {
@@ -476,6 +508,7 @@ function render(snapshot) {
   if (!tab) showTab(s.kind);
   renderScenes();
   markActive();
+  syncCountdown();
 }
 
 function markActive() {
@@ -507,7 +540,7 @@ function renderScenes() {
       activeScene = scene.id;
       tab = null;
       playSound(scene.id, scene.state.sound);
-      set({ scene: scene.id });
+      set({ scene: scene.id, fade: true });
     };
     root.append(el);
   }
@@ -527,6 +560,52 @@ function chip(label, onclick) {
   b.textContent = label;
   b.onclick = () => { activeScene = null; onclick(); };
   return b;
+}
+
+function tile(label, background, onclick) {
+  const b = document.createElement("button");
+  b.className = "scene";
+  b.style.setProperty("--preview", background);
+  b.innerHTML = "<span></span>";
+  b.querySelector("span").textContent = label;
+  b.onclick = onclick;
+  return b;
+}
+
+// Countdown: the lamp side keeps time, the page shows it and plays the ticking
+
+let countdownEnd = null;      // performance.now() at zero
+let countdownStarted = 0;
+
+function startCountdown(seconds) {
+  countdownStarted = performance.now();
+  Sound.countdown(seconds);
+  showCountdown(seconds);
+  set({ countdown: seconds });
+}
+
+function showCountdown(seconds) {
+  countdownEnd = seconds ? performance.now() + seconds * 1000 : null;
+  $("#countdown-chips").hidden = !!seconds;
+  $("#countdown-run").hidden = !seconds;
+  tickCountdown();
+}
+
+function tickCountdown() {
+  if (!countdownEnd) return;
+  const left = Math.max(0, Math.ceil((countdownEnd - performance.now()) / 1000));
+  $("#countdown-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  if (!left) showCountdown(null);
+}
+
+/** Follows the lamp side: a scene change ends the countdown, another device may have started one. */
+function syncCountdown() {
+  if (performance.now() - countdownStarted < 2000) return;
+  if (app.countdown && !countdownEnd) showCountdown(app.countdown);
+  if (!app.countdown && countdownEnd && countdownEnd - performance.now() > 1500) {
+    Sound.countdown(0);
+    showCountdown(null);
+  }
 }
 
 function renderControls() {
@@ -550,16 +629,33 @@ function renderControls() {
     effects.append(label, chips);
   }
 
+  const moments = $("#moments");
+  moments.innerHTML = "";
+  for (const key of MOMENTS) {
+    moments.append(tile(t("moment." + key), MOMENT_PREVIEW[key], () => {
+      Sound.moment(key);
+      set({ moment: key });
+    }));
+  }
+  const blackout = tile(t("blackout"), "#000", () => set({ on: false }));
+  blackout.classList.add("blackout");
+  moments.append(blackout);
+
+  const durations = $("#countdown-chips");
+  durations.innerHTML = "";
+  for (const minutes of COUNTDOWNS) {
+    durations.append(chip(t("minutes", { n: minutes }), () => startCountdown(minutes * 60)));
+  }
+
   const amb = $("#ambiences");
   amb.innerHTML = "";
   for (const key of AMBIENCES) {
-    const b = document.createElement("button");
-    b.className = "scene";
+    const b = tile(t("ambience." + key), AMBIENCE_PREVIEW[key], () => {
+      activeScene = null;
+      playSound(null, AMBIENCE_SOUND[key]);
+      set({ ambience: key });
+    });
     b.dataset.name = key;
-    b.style.setProperty("--preview", AMBIENCE_PREVIEW[key]);
-    b.innerHTML = "<span></span>";
-    b.querySelector("span").textContent = t("ambience." + key);
-    b.onclick = () => { activeScene = null; playSound(null, AMBIENCE_SOUND[key]); set({ ambience: key }); };
     amb.append(b);
   }
 }
@@ -619,6 +715,9 @@ $("#help-open").onclick = () => showHelp(true);
 $("#help-close").onclick = () => showHelp(false);
 help.onclick = e => { if (e.target === help) showHelp(false); };
 document.addEventListener("keydown", e => { if (e.key === "Escape") showHelp(false); });
+
+$("#countdown-cancel").onclick = () => startCountdown(0);
+setInterval(tickCountdown, 250);
 
 $("#reconnect").onclick = () => {
   const btn = $("#reconnect");

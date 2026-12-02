@@ -81,6 +81,19 @@ BUILTIN_SCENES = [
     ("boss",        "Bosskampf",       {"kind": "effect", "effect": 0x93, "speed": 80, "brightness": 100}),
 ]
 
+# Moments: short light cues over the running scene, as (r, g, b, seconds) steps
+
+MOMENTS = {
+    "fireball": [(255, 120, 0, .08), (255, 200, 60, .08), (255, 80, 0, .15), (200, 40, 0, .2), (120, 20, 0, .3), (60, 10, 0, .4)],
+    "heal":     [(60, 50, 10, .15), (140, 120, 30, .15), (220, 190, 60, .2), (255, 220, 90, .5), (200, 170, 60, .3), (120, 100, 30, .3), (60, 50, 15, .3)],
+    "trap":     [(255, 0, 0, .06), (0, 0, 0, .06)] * 5 + [(255, 60, 0, .3)],
+    "teleport": [(150, 0, 255, .07), (0, 0, 0, .05), (200, 100, 255, .07), (0, 0, 0, .05), (150, 0, 255, .1), (255, 255, 255, .08), (40, 0, 80, .3)],
+    "nat20":    [(255, 200, 40, .1), (255, 255, 255, .08), (255, 180, 0, .12), (255, 255, 200, .08), (255, 200, 40, .4), (255, 160, 0, .5)],
+    "nat1":     [(80, 80, 120, .4), (50, 50, 90, .4), (30, 30, 60, .5), (10, 10, 30, .6)],
+}
+MOMENT_NAMES = {"fireball": "Feuerball", "heal": "Heilung", "trap": "Falle", "teleport": "Teleport", "nat20": "Nat 20", "nat1": "Nat 1"}
+COUNTDOWN_FINALE = [(255, 255, 255, .08), (255, 60, 0, .15), (255, 0, 0, .1), (0, 0, 0, .06), (255, 0, 0, .1), (120, 0, 0, .4), (40, 0, 0, .5)]
+
 
 def clamp(value, lo, hi):
     return max(lo, min(hi, int(value)))
@@ -126,6 +139,26 @@ def describe(req: dict) -> tuple[str, str | None] | None:
     return None
 
 
+class Runner:
+    """Runs one background animation at a time; starting another stops the current one."""
+
+    def __init__(self):
+        self.stop = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def start(self, target, *args) -> None:
+        self.cancel()
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=target, args=(self.stop, *args), daemon=True)
+        self.thread.start()
+
+    def cancel(self) -> None:
+        self.stop.set()
+        if self.thread and self.thread is not threading.current_thread():
+            self.thread.join()
+        self.thread = None
+
+
 class Controller:
     def __init__(self):
         self.lamp = lamp.Lamp(on_status=lambda ok: log("Lampe verbunden" if ok else "Lampe nicht erreichbar – ist der Rechner im LED-WLAN?"))
@@ -134,8 +167,9 @@ class Controller:
             "on": True, "kind": "color", "rgb": [255, 255, 255], "white": [0, 100],
             "brightness": 100, "effect": 0x89, "speed": 50, "ambience": None,
         }
-        self.ambience_stop = threading.Event()
-        self.ambience_thread: threading.Thread | None = None
+        self.animation = Runner()  # ambiences, moments, countdown
+        self.fade = Runner()  # brightness ramps of scene transitions
+        self.countdown: tuple[float, float] | None = None  # start and end on the monotonic clock
         self.scenes = self._load_scenes()
 
     # Scenes
@@ -170,8 +204,13 @@ class Controller:
                 scene = next((s for s in self.scenes if s["id"] == req["scene"]), None)
                 if scene:
                     log(f"Szene  {scene['name']}")
-                    self._apply({"on": True, **scene["state"]})
+                    self._apply_scene(scene["state"], bool(req.get("fade")))
                 return
+            if req.get("moment") in MOMENTS:
+                log(f"Moment {MOMENT_NAMES[req['moment']]}")
+                return self._play_moment(req["moment"])
+            if "countdown" in req:
+                return self._start_countdown(int(req["countdown"]))
             if status := describe(req):
                 log(*status)
             self._apply(req)
@@ -182,6 +221,7 @@ class Controller:
         frames = []
 
         if "on" in req:
+            self.fade.cancel()
             s["on"] = bool(req["on"])
             if not s["on"]:
                 self._stop_ambience()
@@ -210,6 +250,7 @@ class Controller:
                 frames.append(lamp.speed(s["speed"]))
 
         if "brightness" in req:
+            self.fade.cancel()
             s["brightness"] = clamp(req["brightness"], 0, 100)
             frames.append(lamp.brightness(s["brightness"]))
 
@@ -220,22 +261,115 @@ class Controller:
             s["kind"], s["ambience"] = "ambience", req["ambience"]
             self._start_ambience(req["ambience"])
 
+    # Transitions
+
+    def _apply_scene(self, target: dict, fade: bool) -> None:
+        """With fade, dips to dark and back; after a blackout, the scene fades in slowly."""
+        self.fade.cancel()
+        if not fade or not self.lamp.connected:
+            return self._apply({"on": True, **target})
+        level = target.get("brightness", self.state["brightness"])
+        reveal = not self.state["on"]
+        if reveal:
+            self.lamp.send(lamp.brightness(0))
+        else:
+            self._ramp(threading.Event(), self.state["brightness"], 0, 0.4)
+        self._apply({"on": True, **{k: v for k, v in target.items() if k != "brightness"}})
+        self.state["brightness"] = level
+        self.fade.start(self._ramp, 0, level, 4.0 if reveal else 0.8)
+
+    def _ramp(self, stop: threading.Event, start: int, end: int, seconds: float) -> None:
+        steps = max(1, round(seconds / 0.05))
+        for i in range(1, steps + 1):
+            self.lamp.send(lamp.brightness(round(start + (end - start) * i / steps)))
+            if stop.wait(seconds / steps):
+                return
+
+    # Moments and the countdown borrow the light, then hand it back to the scene
+
+    def _play_moment(self, name: str) -> None:
+        self.fade.cancel()
+        self.animation.start(self._run_moment, MOMENTS[name])
+
+    def _run_moment(self, stop: threading.Event, steps: list) -> None:
+        self.lamp.send(lamp.power(True), lamp.brightness(100))
+        if self._steps(stop, steps):
+            self._hand_back(stop)
+
+    def _start_countdown(self, seconds: int) -> None:
+        self.fade.cancel()
+        if seconds <= 0:
+            log("Countdown abgebrochen")
+            self.countdown = None
+            self.animation.cancel()
+            return self._restore()
+        log(f"Countdown {seconds // 60}:{seconds % 60:02d}")
+        now = time.monotonic()
+        self.countdown = (now, now + seconds)
+        self.animation.start(self._run_countdown, *self.countdown)
+
+    def _run_countdown(self, stop: threading.Event, start: float, end: float) -> None:
+        """Glows from dim orange to bright red, pulsing faster towards zero, then bursts."""
+        self.lamp.send(lamp.power(True), lamp.brightness(100))
+        phase = 0.0
+        while (left := end - time.monotonic()) > 0:
+            p = 1 - left / (end - start)
+            k = (0.35 + 0.65 * p) * (0.6 + 0.4 * math.cos(2 * math.pi * phase))
+            self.lamp.send(lamp.rgb(int(255 * k), int(110 * (1 - p) * k), 0))
+            if stop.wait(0.1):
+                return
+            phase += 0.1 / (2 - 1.6 * p)
+        if self._steps(stop, COUNTDOWN_FINALE):
+            self._hand_back(stop)
+
+    def _steps(self, stop: threading.Event, steps: list) -> bool:
+        """Plays (r, g, b, seconds) steps; False if stopped on the way."""
+        for r, g, b, hold in steps:
+            self.lamp.send(lamp.rgb(r, g, b))
+            if stop.wait(hold):
+                return False
+        return True
+
+    def _hand_back(self, stop: threading.Event) -> None:
+        """Restores from a fresh thread, so a request holding the lock can still join this one."""
+
+        def restore():
+            with self.lock:
+                if not stop.is_set():
+                    self._restore()
+
+        threading.Thread(target=restore, daemon=True).start()
+
+    def _restore(self) -> None:
+        """Re-sends the current state and resumes a running countdown or ambience."""
+        s = self.state
+        if not s["on"]:
+            return self.lamp.send(lamp.power(False))
+        frames = [lamp.brightness(s["brightness"])]
+        if s["kind"] == "color":
+            frames.append(lamp.rgb(*s["rgb"]))
+        elif s["kind"] == "white":
+            frames.append(lamp.white(*s["white"]))
+        elif s["kind"] == "effect":
+            frames += [lamp.effect(s["effect"]), lamp.speed(s["speed"])]
+        self.lamp.send(*frames)
+        if self.countdown and self.countdown[1] > time.monotonic():
+            self.animation.start(self._run_countdown, *self.countdown)
+        elif s["kind"] == "ambience" and s["ambience"]:
+            self._start_ambience(s["ambience"])
+
     # Ambiences: animations the lamp has no built-in program for
 
     def _stop_ambience(self) -> None:
-        self.ambience_stop.set()
-        if self.ambience_thread and self.ambience_thread is not threading.current_thread():
-            self.ambience_thread.join()
-        self.ambience_thread = None
+        """A new light choice ends the ambience and the countdown."""
+        self.animation.cancel()
         self.state["ambience"] = None
+        self.countdown = None
 
     def _start_ambience(self, name: str) -> None:
         self._stop_ambience()
         self.state["ambience"] = name
-        self.ambience_stop = threading.Event()
-        loop = getattr(self, f"_run_{name}")
-        self.ambience_thread = threading.Thread(target=loop, args=(self.ambience_stop,), daemon=True)
-        self.ambience_thread.start()
+        self.animation.start(getattr(self, f"_run_{name}"))
 
     def _pace(self) -> float:
         """Speed 0 halves the tempo, 100 doubles it."""
@@ -265,14 +399,9 @@ class Controller:
 
     def _run_heartbeat(self, stop: threading.Event) -> None:
         """Lub-dub: a strong and a weaker red pulse, each fading in two steps, then a rest."""
-        steps = [(red, hold) for peak in (255, 150) for red, hold in ((peak, 0.07), (peak * 2 // 5, 0.07), (40, 0.12))]
-        while True:
-            for red, hold in steps:
-                self.lamp.send(lamp.rgb(red, 0, 0))
-                if stop.wait(hold):
-                    return
-            if stop.wait(0.6 * self._pace()):
-                return
+        steps = [(red, 0, 0, hold) for peak in (255, 150) for red, hold in ((peak, .07), (peak * 2 // 5, .07), (40, .12))]
+        while self._steps(stop, steps) and not stop.wait(0.6 * self._pace()):
+            pass
 
     def _run_portal(self, stop: threading.Event) -> None:
         """Swirls between violet and cyan, with a bright surge now and then."""
@@ -288,9 +417,10 @@ class Controller:
             phase += 0.1 / self._pace()
 
     def snapshot(self) -> dict:
+        left = self.countdown[1] - time.monotonic() if self.countdown else 0
         return {
             "state": self.state, "connected": self.lamp.connected,
-            "scenes": self.scenes,
+            "scenes": self.scenes, "countdown": round(left, 1) if left > 0 else None,
         }
 
 

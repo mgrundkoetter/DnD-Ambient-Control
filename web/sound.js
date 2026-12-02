@@ -1,9 +1,11 @@
 // Procedural soundscapes for the scenes, synthesized live with Web Audio (no audio files).
 // Sound.play(id) crossfades to a soundscape. Sound.cue(name, value) lets it follow the lamp's light, e.g. thunder on a flash.
+// Sound.moment(name) and Sound.countdown(seconds) play as layers over it.
 
 const Sound = (() => {
   let ctx, master, reverb;
-  let current = null;           // { id, fade, nodes, timers }
+  let current = null;           // { id, fade, wet, nodes, timers }
+  let countdown = null;         // layer of the running countdown
   let volume = 0.6;
   let muted = false;
 
@@ -165,7 +167,7 @@ const Sound = (() => {
 
   // Sound events
 
-  const crackle = (s, level) => burst(s, { freq: rand(1500, 5000), level: level * rand(0.3, 1), dur: rand(0.004, 0.03) });
+  const crackle = (s, level, t) => burst(s, { freq: rand(1500, 5000), level: level * rand(0.3, 1), dur: rand(0.004, 0.03), t });
 
   function chirp(s) {
     const base = rand(2400, 4500), pan = rand(-0.8, 0.8);
@@ -216,6 +218,21 @@ const Sound = (() => {
     }
   }
 
+  /** Filtered noise sweeping from one frequency to another. */
+  function whoosh(s, from, to, dur, level, t = ctx.currentTime) {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noise("pink");
+    f.type = "bandpass";
+    f.Q.value = 1.5;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(out(s));
+    src.start(t, rand(0, 6), dur + 0.05);
+  }
+
   /** Wood under strain: a slow train of friction ticks. */
   function creak(s) {
     const freq = rand(500, 900), pan = rand(-0.7, 0.7);
@@ -234,7 +251,7 @@ const Sound = (() => {
   }
 
   const PENTATONIC = [1047, 1175, 1319, 1568, 1760, 2093, 2349];
-  const chime = s => tone(s, { freq: pick(PENTATONIC), level: 0.035, attack: 0.01, dur: rand(1.5, 3), pan: rand(-0.8, 0.8) });
+  const chime = (s, t) => tone(s, { freq: pick(PENTATONIC), level: 0.035, attack: 0.01, dur: rand(1.5, 3), pan: rand(-0.8, 0.8), t });
 
   function whisper(s) {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
@@ -516,12 +533,78 @@ const Sound = (() => {
     },
   };
 
-  // Public API
+  // Moments, keyed like the lamp's
 
-  function stop(fadeSeconds = 1.5) {
-    if (!current) return;
-    const s = current, t = ctx.currentTime;
-    current = null;
+  const MOMENTS = {
+    fireball(s) {
+      const t = ctx.currentTime + 0.4, dest = lowBus(s);
+      whoosh(s, 300, 2500, 0.5, 0.25);
+      burst(s, { color: "brown", type: "lowpass", freq: 300, level: 1.2, dur: 1.4, t, dest });
+      tone(s, { freq: 90, to: 35, level: 0.5, attack: 0.01, dur: 1, t, dest });
+      for (let i = 0; i < 25; i++) crackle(s, 0.2, t + rand(0, 1.2));
+    },
+    heal(s) {
+      s.wet.gain.value = 0.7;
+      [1047, 1319, 1568, 2093].forEach((freq, i) => {
+        tone(s, { freq, level: 0.05, attack: 0.01, dur: 1.8, pan: rand(-0.5, 0.5), t: ctx.currentTime + i * 0.12 });
+      });
+      whoosh(s, 3000, 6000, 1.2, 0.05);
+    },
+    trap(s) {
+      const t = ctx.currentTime;
+      crack(s, t, 0.8);
+      tone(s, { freq: 160, to: 120, type: "square", level: 0.06, attack: 0.002, dur: 0.25, t });
+      rumble(s, 0.6, 2, { delay: 0.05, dest: lowBus(s) });
+    },
+    teleport(s) {
+      s.wet.gain.value = 0.6;
+      whoosh(s, 3000, 300, 0.4, 0.2);
+      tone(s, { freq: 300, to: 2400, type: "sawtooth", level: 0.03, attack: 0.01, dur: 0.6 });
+      tone(s, { freq: 1760, level: 0.04, attack: 0.01, dur: 1.2, t: ctx.currentTime + 0.5 });
+    },
+    nat20(s) {
+      s.wet.gain.value = 0.5;
+      const t = ctx.currentTime;
+      for (const [freq, dt, dur] of [[523, 0, 0.12], [659, 0.14, 0.12], [784, 0.28, 0.12], [1047, 0.42, 1]]) {
+        tone(s, { freq, type: "triangle", level: 0.08, attack: 0.01, dur, t: t + dt });
+        tone(s, { freq, type: "sawtooth", level: 0.02, attack: 0.01, dur, t: t + dt });
+      }
+      for (let i = 0; i < 6; i++) chime(s, t + 0.5 + i * 0.1);
+    },
+    nat1(s) {
+      const t = ctx.currentTime;
+      for (const [freq, to, dt, dur] of [[392, 370, 0, 0.35], [370, 349, 0.4, 0.35], [349, 330, 0.8, 0.35], [330, 294, 1.2, 1.1]]) {
+        tone(s, { freq, to, type: "sawtooth", level: 0.04, attack: 0.03, dur, t: t + dt });
+      }
+    },
+  };
+
+  const clockTick = (s, tock) => {
+    burst(s, { type: "bandpass", freq: tock ? 2200 : 3200, level: 0.25, dur: 0.012, pan: 0 });
+    tone(s, { freq: tock ? 900 : 1200, level: 0.03, attack: 0.001, dur: 0.04 });
+  };
+
+  function countdownFinale(s) {
+    const t = ctx.currentTime;
+    crack(s, t, 1);
+    boom(s, t + 0.05);
+    rumble(s, 0.8, 4, { freq: 150, delay: 0.2, dest: lowBus(s) });
+  }
+
+  // Layers
+
+  /** A fresh layer with its own fade and reverb send, holding the nodes and timers that stop with it. */
+  function open() {
+    init();
+    const fade = ctx.createGain(), wet = ctx.createGain();
+    wet.gain.value = 0.25;
+    fade.connect(master);
+    fade.connect(wet).connect(reverb);
+    return { fade, wet, nodes: [], timers: [] };
+  }
+
+  function close(s, fadeSeconds) {
+    const t = ctx.currentTime;
     s.fade.gain.cancelScheduledValues(t);
     s.fade.gain.setValueAtTime(s.fade.gain.value, t);
     s.fade.gain.linearRampToValueAtTime(0, t + fadeSeconds);
@@ -532,19 +615,52 @@ const Sound = (() => {
     }, fadeSeconds * 1000 + 100);
   }
 
+  // Public API
+
+  function stop(fadeSeconds = 1.5) {
+    if (!current) return;
+    close(current, fadeSeconds);
+    current = null;
+  }
+
   function play(id) {
     if (!SCAPES[id]) return stop();
-    init();
     if (current?.id === id) return;
     stop();
-    const fade = ctx.createGain(), wet = ctx.createGain();
-    fade.gain.setValueAtTime(0, ctx.currentTime);
-    fade.gain.linearRampToValueAtTime(1, ctx.currentTime + 2);
-    wet.gain.value = 0.25;
-    fade.connect(master);
-    fade.connect(wet).connect(reverb);
-    current = { id, fade, wet, nodes: [], timers: [] };
+    current = Object.assign(open(), { id });
+    current.fade.gain.setValueAtTime(0, ctx.currentTime);
+    current.fade.gain.linearRampToValueAtTime(1, ctx.currentTime + 2);
     SCAPES[id](current);
+  }
+
+  function moment(name) {
+    if (!MOMENTS[name]) return;
+    const s = open();
+    MOMENTS[name](s);
+    setTimeout(() => close(s, 0.5), 4000);
+  }
+
+  /** Ticks until zero, twice as fast in the last ten seconds, then bursts. Zero seconds cancels. */
+  function startCountdown(seconds) {
+    if (countdown) close(countdown, 0.3);
+    countdown = null;
+    if (!seconds) return;
+    const s = countdown = open(), end = performance.now() + seconds * 1000;
+    drone(s, [55, 58.3], { type: "sawtooth", level: 0.012, cutoff: 260 });
+    s.fade.gain.setValueAtTime(0.4, ctx.currentTime);
+    s.fade.gain.linearRampToValueAtTime(1, ctx.currentTime + seconds);
+    let tock = false;
+    const tick = () => {
+      const left = (end - performance.now()) / 1000;
+      if (left <= 0.05) {
+        countdownFinale(s);
+        countdown = null;
+        return s.timers.push(setTimeout(() => close(s, 1), 4000));
+      }
+      clockTick(s, tock = !tock);
+      s.timers.push(setTimeout(tick, Math.min(left <= 10 ? 500 : 1000, left * 1000)));
+    };
+    tick();
   }
 
   function cue(name, value) {
@@ -560,5 +676,5 @@ const Sound = (() => {
   /** Muting silences the output but keeps the soundscape running, so unmuting resumes it in place. */
   function setMuted(m) { muted = m; applyGain(); }
 
-  return { play, stop, cue, setVolume, setMuted, get current() { return current?.id ?? null; } };
+  return { play, stop, cue, moment, countdown: startCountdown, setVolume, setMuted, get current() { return current?.id ?? null; } };
 })();

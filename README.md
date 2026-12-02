@@ -26,6 +26,8 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 - White balance with separate amber and white LEDs, plus presets from candle-warm to cool white
 - All of the lamp's built-in effects (jump, fade, pulse, strobe), with speed control
 - App-animated ambiences: fireplace, candlelight, thunderstorm, heartbeat, portal
+- Moments: fireball, healing, trap, teleport, nat 20, nat 1 flash light and sound over the running scene
+- Soft scene transitions, blackout with a slow reveal, and a countdown that glows redder towards zero
 - 20 ready-made scenes (tavern, market square, temple, underdark, ship at sea, boss fight …), plus your own saved scenes
 - A synthesized soundscape per scene, with volume and mute
 - Mac app: link a Spotify playlist to any scene instead of the synthesized sound

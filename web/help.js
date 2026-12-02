@@ -20,6 +20,9 @@ const HELP = {
   <li><b>Color, White, Effects</b> control the light directly. Effects are the lamp's built-in programs, and Speed sets their tempo.</li>
   <li><b>Ambience</b> holds animations the app plays itself, such as fireplace, thunderstorm or heartbeat. They run only while the app stays open.</li>
   <li><b>Your own scenes</b>: set up the light, then tap “+ Save current”. To delete one, tap “Edit”, then the ×.</li>
+  <li>Switching scenes dims briefly and fades back up. <b>Blackout</b> turns the lamps dark at once while the sound plays on. The next scene then fades in slowly, which works well for a big reveal.</li>
+  <li><b>Moments</b> such as fireball, healing or a natural 20 flash light and sound for a second or two. Afterwards, the scene carries on.</li>
+  <li><b>Countdown</b> builds time pressure. The light glows redder and pulses faster towards zero while a clock ticks, then it bursts. A scene change cancels it, moments don't.</li>
   <li>The slider next to “Sound” sets the volume, and ▶︎/❚❚ next to it pauses and resumes the sound. The speaker button mutes it, and the power button switches the lamps on and off.</li>
 </ul>
 
@@ -53,6 +56,9 @@ const HELP = {
   <li><b>Farbe, Weiß, Effekte</b> steuern das Licht direkt. Effekte sind die eingebauten Programme der Lampe, Tempo regelt ihre Geschwindigkeit.</li>
   <li><b>Atmo</b> enthält Animationen, die die App selbst abspielt, etwa Kaminfeuer, Gewitter oder Herzschlag. Sie laufen nur, solange die App offen bleibt.</li>
   <li><b>Eigene Szenen</b>: Licht einstellen, dann „+ Aktuelles speichern“. Zum Löschen auf „Bearbeiten“ und dann auf das × tippen.</li>
+  <li>Beim Szenenwechsel dimmt das Licht kurz ab und blendet wieder auf. <b>Blackout</b> macht die Lampen sofort dunkel, der Sound läuft weiter. Die nächste Szene blendet dann langsam auf, gut für eine große Enthüllung.</li>
+  <li><b>Momente</b> wie Feuerball, Heilung oder eine natürliche 20 lassen Licht und Klang ein, zwei Sekunden aufblitzen. Danach läuft die Szene weiter.</li>
+  <li><b>Countdown</b> sorgt für Zeitdruck. Das Licht glüht bis null immer röter und pulsiert schneller, dazu tickt eine Uhr, am Ende knallt es. Ein Szenenwechsel bricht ihn ab, Momente nicht.</li>
   <li>Der Regler neben „Sound“ stellt die Lautstärke ein, ▶︎/❚❚ daneben pausiert den Sound und setzt ihn fort. Die Lautsprecher-Taste schaltet ihn stumm, die Power-Taste schaltet die Lampen an und aus.</li>
 </ul>
 
