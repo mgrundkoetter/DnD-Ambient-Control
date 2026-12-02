@@ -1,5 +1,5 @@
 // Procedural soundscapes for the scenes, synthesized live with Web Audio (no audio files).
-// Sound.play(id) crossfades to a soundscape, Sound.thunder(n) is triggered by the lamp's lightning flashes.
+// Sound.play(id) crossfades to a soundscape. Sound.cue(name, value) lets it follow the lamp's light, e.g. thunder on a flash.
 
 const Sound = (() => {
   let ctx, master, reverb;
@@ -8,6 +8,10 @@ const Sound = (() => {
   let muted = false;
 
   const rand = (a, b) => a + Math.random() * (b - a);
+
+  // Only the Mac app reports light cues. Elsewhere, cued sounds run on their own timer.
+
+  const cued = !!window.webkit?.messageHandlers?.lamp;
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   function init() {
@@ -181,6 +185,46 @@ const Sound = (() => {
 
   const drip = s => tone(s, { freq: rand(1300, 2200), to: rand(300, 500), level: 0.12, dur: 0.12, pan: rand(-0.7, 0.7) });
 
+  function cricket(s) {
+    const freq = rand(4200, 4800), pan = rand(-0.9, 0.9);
+    let t = ctx.currentTime;
+    for (let i = 0, n = Math.floor(rand(3, 6)); i < n; i++, t += 0.035) {
+      tone(s, { freq, level: 0.015, attack: 0.003, dur: 0.02, pan, t });
+    }
+  }
+
+  /** Hoo … hoo-hoo */
+  function owl(s) {
+    const pan = rand(-0.8, 0.8), t = ctx.currentTime;
+    for (const [dt, freq] of [[0, 400], [0.6, 380], [0.85, 360]]) {
+      tone(s, { freq, to: freq * 0.9, level: 0.05, attack: 0.05, dur: 0.25, pan, t: t + dt });
+    }
+  }
+
+  /** Two falling notes from far away. */
+  function cuckoo(s) {
+    const pan = rand(-0.9, 0.9), t = ctx.currentTime;
+    tone(s, { freq: 700, level: 0.025, attack: 0.02, dur: 0.25, pan, t });
+    tone(s, { freq: 560, level: 0.025, attack: 0.02, dur: 0.35, pan, t: t + 0.35 });
+  }
+
+  /** Inharmonic partials with a long decay. */
+  function bell(s) {
+    const base = rand(180, 240), pan = rand(-0.4, 0.4);
+    for (const [ratio, level] of [[1, 0.06], [2, 0.03], [2.76, 0.025], [5.4, 0.012]]) {
+      tone(s, { freq: base * ratio, level, attack: 0.005, dur: 6 / ratio, pan });
+    }
+  }
+
+  /** Wood under strain: a slow train of friction ticks. */
+  function creak(s) {
+    const freq = rand(500, 900), pan = rand(-0.7, 0.7);
+    let t = ctx.currentTime;
+    for (let i = 0, n = Math.floor(rand(15, 30)); i < n; i++, t += rand(0.012, 0.03)) {
+      burst(s, { type: "bandpass", freq: freq * rand(0.95, 1.05), level: 0.05, dur: 0.015, pan, t });
+    }
+  }
+
   function bubbles(s, low = 300, high = 900, level = 0.06) {
     let t = ctx.currentTime;
     for (let i = 0, n = Math.floor(rand(1, 5)); i < n; i++) {
@@ -227,19 +271,19 @@ const Sound = (() => {
   }
 
   /** Soft saturation adds harmonics, so the low end stays audible on small speakers. */
-  function thunderBus(s) {
-    if (s.thunderBus) return s.thunderBus;
+  function lowBus(s) {
+    if (s.lowBus) return s.lowBus;
     const shaper = ctx.createWaveShaper(), curve = new Float32Array(1024);
     for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(2.5 * (i / 511.5 - 1));
     shaper.curve = curve;
     shaper.oversample = "2x";
     shaper.connect(out(s));
-    return s.thunderBus = shaper;
+    return s.lowBus = shaper;
   }
 
   /** A tearing crack: a quick cascade of snaps instead of one click. */
   function crack(s, t, level) {
-    const dest = thunderBus(s);
+    const dest = lowBus(s);
     for (let k = 0, n = Math.floor(rand(7, 13)); k < n; k++) {
       t += rand(0.008, 0.035);
       burst(s, { freq: rand(500, 2500), level: level * (1 - k / n) * rand(0.5, 1), dur: rand(0.03, 0.1), t, dest });
@@ -247,13 +291,13 @@ const Sound = (() => {
   }
 
   function boom(s, t) {
-    const dest = thunderBus(s);
+    const dest = lowBus(s);
     burst(s, { color: "brown", type: "lowpass", freq: 130, level: 1.4, dur: rand(1.2, 2), t, dest });
     tone(s, { freq: 70, to: 30, level: 0.6, attack: 0.02, dur: 1.4, t, dest });
   }
 
   function thunderIn(s, flashes) {
-    const dest = thunderBus(s);
+    const dest = lowBus(s);
     let t = ctx.currentTime + 0.02;
     for (let i = 0; i < flashes; i++) {
       crack(s, t, i === 0 ? 0.9 : 0.6);
@@ -263,6 +307,21 @@ const Sound = (() => {
     rumble(s, 1.0, rand(6, 9), { freq: 110, delay: 0.2, dest });
     rumble(s, 0.7, rand(5, 8), { freq: 220, delay: rand(0.4, 0.8), dest });
     rumble(s, 0.35, rand(4, 6), { freq: 400, delay: rand(0.8, 1.5), dest });
+  }
+
+  /** Lub-dub, timed like the lamp's heartbeat. */
+  function heartbeat(s) {
+    const dest = lowBus(s), t = ctx.currentTime;
+    for (const [dt, level] of [[0, 0.8], [0.26, 0.5]]) {
+      tone(s, { freq: 90, to: 45, level, attack: 0.008, dur: 0.16, t: t + dt, dest });
+      burst(s, { color: "brown", type: "lowpass", freq: 200, level: level * 0.6, dur: 0.06, t: t + dt, dest });
+    }
+  }
+
+  /** A rising zap for the portal's surge. */
+  function surge(s) {
+    tone(s, { freq: 200, to: 1600, type: "sawtooth", level: 0.04, attack: 0.01, dur: 0.5 });
+    burst(s, { freq: 3000, level: 0.2, dur: 0.3, pan: 0 });
   }
 
   // Tavern crowd: pitched voices with shifting vowel formants, speaking in phrases
@@ -324,6 +383,64 @@ const Sound = (() => {
   // Soundscapes, keyed by scene id
 
   const SCAPES = {
+    markt(s) {
+      s.wet.gain.value = 0.1;
+      bed(s, "pink", { type: "bandpass", freq: 600 }, 0.04);
+      for (let i = 0; i < 12; i++) voice(s, rand(-1, 1));
+      every(s, 4000, 10000, () => laugh(s));
+      every(s, 3000, 9000, () => thunk(s));
+      every(s, 2500, 8000, () => chirp(s));
+    },
+    lager(s) {
+      s.wet.gain.value = 0.15;
+      bed(s, "brown", { type: "lowpass", freq: 250 }, 0.12);
+      every(s, 60, 500, () => crackle(s, 0.25));
+      every(s, 400, 2500, () => cricket(s));
+      every(s, 12000, 30000, () => owl(s));
+    },
+    morgen(s) {
+      const wind = bed(s, "pink", { type: "bandpass", freq: 500 }, 0.04);
+      lfo(s, wind.gain.gain, 0.05, 0.02);
+      every(s, 3000, 10000, () => chirp(s));
+      every(s, 12000, 30000, () => cuckoo(s));
+    },
+    tempel(s) {
+      s.wet.gain.value = 1;
+      drone(s, [65.4, 98, 130.8], { level: 0.04, cutoff: 600 });
+      every(s, 4000, 9000, () => whisper(s));
+      every(s, 15000, 30000, () => bell(s));
+    },
+    unterreich(s) {
+      s.wet.gain.value = 0.9;
+      drone(s, [46.2, 69.3], { type: "triangle", level: 0.06, cutoff: 250 });
+      every(s, 900, 4000, () => drip(s));
+      every(s, 2000, 7000, () => bubbles(s, 120, 380, 0.05));
+      every(s, 10000, 25000, () => rumble(s, 0.35, 4));
+    },
+    schiff(s) {
+      s.wet.gain.value = 0.2;
+      const waves = bed(s, "brown", { type: "lowpass", freq: 500 }, 0.3);
+      lfo(s, waves.gain.gain, 0.12, 0.2);
+      lfo(s, waves.filter.frequency, 0.12, 250);
+      const spray = bed(s, "pink", { type: "highpass", freq: 2000 }, 0.03);
+      lfo(s, spray.gain.gain, 0.12, 0.025);
+      every(s, 2000, 6000, () => creak(s));
+    },
+    portal(s) {
+      s.wet.gain.value = 0.9;
+      drone(s, [110, 116.5, 164.8], { type: "sawtooth", level: 0.025, cutoff: 700 });
+      const swirl = bed(s, "pink", { type: "bandpass", freq: 900, Q: 2 }, 0.12);
+      lfo(s, swirl.filter.frequency, 0.16, 600);
+      every(s, 300, 1500, () => crackle(s, 0.08));
+      s.cues = { surge: () => surge(s) };
+      if (!cued) every(s, 5000, 12000, () => surge(s));
+    },
+    herzschlag(s) {
+      s.wet.gain.value = 0.2;
+      drone(s, [36.7, 55], { level: 0.05, cutoff: 200 });
+      s.cues = { beat: () => heartbeat(s) };
+      if (!cued) every(s, 1100, 1100, () => heartbeat(s));
+    },
     taverne(s) {
       s.wet.gain.value = 0.45;
       bed(s, "brown", { type: "lowpass", freq: 300 }, 0.04);
@@ -384,8 +501,8 @@ const Sound = (() => {
       bed(s, "pink", { type: "highpass", freq: 700 }, 0.28);
       const wind = bed(s, "pink", { type: "bandpass", freq: 400 }, 0.09);
       lfo(s, wind.gain.gain, 0.08, 0.06);
-      // Without the Mac app nothing reports flashes, so thunder rolls on its own
-      if (!window.webkit?.messageHandlers?.lamp) every(s, 8000, 20000, () => thunderIn(s, Math.ceil(rand(0, 3))));
+      s.cues = { flash: n => thunderIn(s, n) };
+      if (!cued) every(s, 8000, 20000, () => thunderIn(s, Math.ceil(rand(0, 3))));
     },
     kampf(s) {
       drone(s, [73.4, 110], { type: "sawtooth", level: 0.03, cutoff: 500 });
@@ -430,8 +547,8 @@ const Sound = (() => {
     SCAPES[id](current);
   }
 
-  function thunder(flashes) {
-    if (current?.id === "gewitter") thunderIn(current, flashes);
+  function cue(name, value) {
+    current?.cues?.[name]?.(value);
   }
 
   function applyGain() {
@@ -443,5 +560,5 @@ const Sound = (() => {
   /** Muting silences the output but keeps the soundscape running, so unmuting resumes it in place. */
   function setMuted(m) { muted = m; applyGain(); }
 
-  return { play, stop, thunder, setVolume, setMuted, get current() { return current?.id ?? null; } };
+  return { play, stop, cue, setVolume, setMuted, get current() { return current?.id ?? null; } };
 })();

@@ -25,9 +25,11 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 - Power, brightness, color (color wheel and swatches)
 - White balance with separate amber and white LEDs, plus presets from candle-warm to cool white
 - All of the lamp's built-in effects (jump, fade, pulse, strobe), with speed control
-- App-animated ambiences: fireplace, candlelight, thunderstorm
-- 12 ready-made scenes (tavern, dungeon, battle, boss fight …), plus your own saved scenes
+- App-animated ambiences: fireplace, candlelight, thunderstorm, heartbeat, portal
+- 20 ready-made scenes (tavern, market square, temple, underdark, ship at sea, boss fight …), plus your own saved scenes
 - A synthesized soundscape per scene, with volume and mute
+- Mac app: link a Spotify playlist to any scene instead of the synthesized sound
+- Built-in help with a quick setup guide for the lamps (the ? at the top)
 - Connection status with a reconnect button when the lamp drops out
 - UI in English and German, following the system language; switch at the top right
 
@@ -73,7 +75,8 @@ open DnD-Ambient-Control.app
 
 On first launch macOS asks for local network access. Allow it. You can then move the app to your Applications folder.
 
-- Your own scenes are stored in `~/Library/Application Support/DnD-Ambient-Control/scenes.json`.
+- Your own scenes are stored in `~/Library/Application Support/DnD-Ambient-Control/scenes.json`, Spotify links in `playlists.json` next to it.
+- Spotify: tap "Edit", then the ♫ on a scene, and paste a playlist link. The app plays it in the Spotify desktop app over AppleScript. macOS asks once for permission to control Spotify. Downloaded playlists also play offline on the lamp Wi-Fi.
 - After changing `web/` or `macos/`, run `./build-app.sh` again.
 
 ## Windows and Linux
@@ -101,7 +104,7 @@ caffeinate -i python3 server.py
 - It opens `http://localhost:8765` automatically and prints a live status in the terminal.
 - From an iPhone on the same lamp Wi-Fi, open `http://<Mac-IP>:8765`, e.g. `http://192.168.2.5:8765`.
 - Your own scenes are stored in `scenes.json` in the project folder.
-- In the browser, thunder rolls at random instead of in sync with the flashes.
+- In the browser, thunder, heartbeat and portal surges sound at random instead of in sync with the light.
 
 ## Protocol
 
@@ -137,6 +140,7 @@ python3 probe.py effect 89
 | `web/index.html` | UI, shared by the app and the browser version |
 | `web/i18n.js` | UI strings in English and German |
 | `web/sound.js` | Soundscapes (Web Audio, no audio files) |
+| `web/help.js` | Help page in English and German |
 | `macos/` | Swift app: window, lamp connection, scenes, ambiences |
 | `build-app.sh` | Builds `DnD-Ambient-Control.app`, icon included |
 | `.github/workflows/build.yml` | Builds the Windows and Linux versions |

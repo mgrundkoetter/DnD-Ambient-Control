@@ -1,1 +1,2 @@
 "NSLocalNetworkUsageDescription" = "DnD-Ambient-Control steuert deine LED-Lampen über das WLAN der Master-Lampe.";
+"NSAppleEventsUsageDescription" = "DnD-Ambient-Control spielt die Playlists, die du deinen Szenen zugeordnet hast, in Spotify ab.";

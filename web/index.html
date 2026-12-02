@@ -83,6 +83,15 @@
   #amber { --track: linear-gradient(90deg, #3a3027, #ffaa33); }
   #cold { --track: linear-gradient(90deg, #3a3027, #f4f6ff); }
   #volume { --track: linear-gradient(90deg, #3a3027, #8fb3d9); }
+  .slider.with-button { grid-template-columns: 84px 1fr 40px 36px; }
+  #playpause {
+    width: 36px; height: 36px; border-radius: 50%; background: var(--card); border: 1.5px solid var(--line);
+    display: grid; place-items: center;
+  }
+  #playpause svg { width: 14px; height: 14px; fill: var(--text); }
+  #playpause .play, #playpause.paused .pause { display: none; }
+  #playpause.paused .play { display: inline; }
+  #playpause:disabled { opacity: .4; cursor: default; }
 
   /* Scenes */
 
@@ -101,6 +110,12 @@
     background: #000b; display: none; place-items: center; font-size: 15px; line-height: 1;
   }
   .editing .scene .del { display: grid; }
+  .scene .music {
+    position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border-radius: 50%;
+    background: #000b; display: none; place-items: center; font-size: 14px; line-height: 1; color: var(--muted);
+  }
+  .scene.has-music .music { display: grid; color: var(--green); }
+  .editing .scene .music { display: grid; }
   .scene.add { background: var(--card); border: 2px dashed var(--line); color: var(--muted); justify-content: center; align-items: center; text-shadow: none; }
   .scene.add::before { display: none; }
   .row-head { display: flex; align-items: baseline; justify-content: space-between; }
@@ -129,7 +144,25 @@
 
   /* Language switch */
 
-  .topbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+  .topbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+  .help-open { width: 26px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 13px; font-weight: 700; }
+
+  /* Help */
+
+  .help { position: fixed; inset: 0; z-index: 10; display: flex; overflow-y: auto; padding: 16px; background: #000b; }
+  .help-card {
+    position: relative; width: 100%; max-width: 640px; margin: auto; padding: 22px 20px 20px;
+    background: var(--card); border-radius: var(--radius); line-height: 1.5; user-select: text;
+  }
+  .help-card h2:first-child { margin-top: 0; }
+  .help-card p, .help-card ol, .help-card ul { margin: 0 0 10px; font-size: 15px; }
+  .help-card ol, .help-card ul { padding-left: 22px; }
+  .help-card li { margin-bottom: 6px; }
+  .help-card code { padding: 1px 5px; border-radius: 5px; background: var(--card-hi); font-size: 14px; }
+  .help-close {
+    position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--card-hi); color: var(--muted); font-size: 18px; line-height: 1;
+  }
   .lang-switch { display: flex; background: var(--card); border-radius: 8px; padding: 2px; }
   .lang-switch button { padding: 3px 10px; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; }
   .lang-switch button.active { background: var(--card-hi); color: var(--text); }
@@ -151,6 +184,7 @@
 <body>
 
 <div class="topbar">
+  <button class="help-open" id="help-open" data-i18n-aria="aria.help">?</button>
   <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
     <button data-lang="en">EN</button>
     <button data-lang="de">DE</button>
@@ -185,10 +219,14 @@
   <input type="range" id="brightness" min="0" max="100">
   <output id="brightness-out"></output>
 </div>
-<div class="slider">
+<div class="slider with-button">
   <label for="volume" data-i18n="sound"></label>
   <input type="range" id="volume" min="0" max="100">
   <output id="volume-out"></output>
+  <button id="playpause" class="paused" data-i18n-aria="aria.playpause" disabled>
+    <svg class="play" viewBox="0 0 14 14"><path d="M3 1.5v11l9.5-5.5z"/></svg>
+    <svg class="pause" viewBox="0 0 14 14"><path d="M2.5 1.5h3.2v11H2.5zM8.3 1.5h3.2v11H8.3z"/></svg>
+  </button>
 </div>
 
 <div class="row-head">
@@ -230,7 +268,15 @@
 </div>
 
 
+<div class="help" id="help" role="dialog" aria-modal="true" hidden>
+  <div class="help-card">
+    <button class="help-close" id="help-close" data-i18n-aria="aria.close">×</button>
+    <div id="help-body"></div>
+  </div>
+</div>
+
 <script src="i18n.js"></script>
+<script src="help.js"></script>
 <script src="sound.js"></script>
 <script>
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -250,8 +296,8 @@ const EFFECTS = [
   { group: "pulse", items: [[0x8B, "red"], [0x8C, "green"], [0x8D, "blue"], [0x8E, "yellow"], [0x8F, "cyan"], [0x90, "magenta"], [0x91, "white"]] },
   { group: "strobe", items: [[0x95, "seven"], [0x96, "red"], [0x97, "green"], [0x98, "blue"], [0x99, "yellow"], [0x9A, "cyan"], [0x9B, "magenta"], [0x9C, "white"]] },
 ];
-const AMBIENCES = ["fire", "candle", "lightning"];
-const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter" };
+const AMBIENCES = ["fire", "candle", "lightning", "heartbeat", "portal"];
+const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter", heartbeat: "herzschlag", portal: "portal" };
 const WHITE_PRESETS = { candle: [100, 0], warm: [100, 40], neutral: [60, 100], cold: [0, 100], full: [100, 100] };
 
 function effectName(key) {
@@ -276,6 +322,69 @@ function request(method, path, body) {
   return queue;
 }
 const set = payload => request("POST", "/api/set", payload);
+
+// Sound: a scene's linked Spotify playlist (Mac app only), else its synthesized soundscape
+
+const spotify = () => bridge && app?.playlists;
+const musicVolume = () => soundOn ? +volume.value : 0;
+
+function music(body) {
+  if (!spotify()) return;
+  transport("POST", "/api/music", body).catch(e => alert(t("spotify." + e.message)));
+}
+
+// Play/pause holds the latest scene or ambience sound. Spotify resumes in place, a soundscape starts fresh.
+
+let lastSound = null;
+let paused = false;
+
+function playSound(sceneId, scape) {
+  const uri = spotify()?.[sceneId];
+  lastSound = { uri, scape };
+  paused = false;
+  if (uri) {
+    Sound.stop();
+    music({ play: uri, volume: musicVolume() });
+  } else {
+    music({ stop: true });
+    Sound.play(scape);
+  }
+  renderPlayPause();
+}
+
+function pauseSound(pause) {
+  if (!lastSound) return;
+  paused = pause;
+  if (pause) {
+    Sound.stop();
+    music({ pause: true });
+  } else if (lastSound.uri) {
+    music({ resume: true, volume: musicVolume() });
+  } else {
+    Sound.play(lastSound.scape);
+  }
+  renderPlayPause();
+}
+
+function renderPlayPause() {
+  const b = $("#playpause");
+  b.disabled = !lastSound;
+  b.classList.toggle("paused", paused || !lastSound);
+}
+
+function spotifyUri(text) {
+  const m = text.match(/(playlist|album|track|artist)[/:]([A-Za-z0-9]{22})/);
+  return m && `spotify:${m[1]}:${m[2]}`;
+}
+
+function linkPlaylist(scene) {
+  const uri = spotify()[scene.id];
+  const text = prompt(t("prompt.playlist", { name: sceneName(scene) }), uri ? "https://open.spotify.com/" + uri.split(":").slice(1).join("/") : "");
+  if (text === null) return;
+  const next = text.trim() && spotifyUri(text);
+  if (text.trim() && !next) return alert(t("spotify.invalid"));
+  request("POST", "/api/playlists", { scene: scene.id, uri: next || null });
+}
 
 const throttle = {};
 function setThrottled(key, payload) {
@@ -325,6 +434,8 @@ const AMBIENCE_PREVIEW = {
   fire: "radial-gradient(circle at 50% 110%, #ffd257, #f26a1b 40%, #5a1205 85%)",
   candle: "radial-gradient(circle at 50% 100%, #ffe7a3, #e8963a 45%, #3a2410 90%)",
   lightning: "linear-gradient(160deg, #0b1030 40%, #e8ecff 48%, #0b1030 56%)",
+  heartbeat: "radial-gradient(circle, #ff2a2a, #5a0000 45%, #1a0000 80%)",
+  portal: "radial-gradient(circle, #e8f6ff 0 8%, #00c8ff 25%, #9600ff 55%, #14002a 85%)",
 };
 function preview(s) {
   if (s.kind === "color") return css(s.rgb);
@@ -380,18 +491,22 @@ function renderScenes() {
   root.innerHTML = "";
   for (const scene of app.scenes) {
     const el = document.createElement("button");
-    el.className = "scene" + (scene.id === activeScene ? " active" : "");
+    el.className = "scene" + (scene.id === activeScene ? " active" : "") + (spotify()?.[scene.id] ? " has-music" : "");
     el.style.setProperty("--preview", preview(scene.state));
-    el.innerHTML = `<span></span>${scene.builtin ? "" : `<b class="del" aria-label="${t("aria.delete")}">×</b>`}`;
+    el.innerHTML = `<span></span>`
+      + (spotify() ? `<b class="music" aria-label="${t("aria.playlist")}">♫</b>` : "")
+      + (scene.builtin ? "" : `<b class="del" aria-label="${t("aria.delete")}">×</b>`);
     el.querySelector("span").textContent = sceneName(scene);
     el.onclick = e => {
+      const editing = root.classList.contains("editing");
       if (e.target.classList.contains("del")) {
         if (confirm(t("confirm.deleteScene", { name: scene.name }))) request("DELETE", "/api/scenes/" + scene.id);
         return;
       }
+      if (editing && e.target.classList.contains("music")) return linkPlaylist(scene);
       activeScene = scene.id;
       tab = null;
-      Sound.play(scene.state.sound);
+      playSound(scene.id, scene.state.sound);
       set({ scene: scene.id });
     };
     root.append(el);
@@ -444,7 +559,7 @@ function renderControls() {
     b.style.setProperty("--preview", AMBIENCE_PREVIEW[key]);
     b.innerHTML = "<span></span>";
     b.querySelector("span").textContent = t("ambience." + key);
-    b.onclick = () => { activeScene = null; Sound.play(AMBIENCE_SOUND[key]); set({ ambience: key }); };
+    b.onclick = () => { activeScene = null; playSound(null, AMBIENCE_SOUND[key]); set({ ambience: key }); };
     amb.append(b);
   }
 }
@@ -456,6 +571,8 @@ function applyLang() {
   $("#edit").textContent = t($("#scenes").classList.contains("editing") ? "done" : "edit");
   $$("#lang-switch button").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
   setStatus(statusKey[1], statusKey[0]);
+  $("#help-body").innerHTML = HELP[lang];
+  $$("#help-body [data-only=app]").forEach(el => el.hidden = !bridge);
   renderControls();
   if (app) { renderScenes(); markActive(); }
 }
@@ -484,7 +601,7 @@ for (const rgb of SWATCHES) {
 $$("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $("#power").onclick = () => {
   const on = !app?.state.on;
-  if (!on) Sound.stop();
+  if (!on) pauseSound(true);
   set({ on });
 };
 $("#edit").onclick = () => {
@@ -492,6 +609,16 @@ $("#edit").onclick = () => {
   $("#edit").textContent = t(editing ? "done" : "edit");
 };
 $$("#lang-switch button").forEach(b => b.onclick = () => { setLang(b.dataset.lang); applyLang(); });
+
+const help = $("#help");
+function showHelp(open) {
+  help.hidden = !open;
+  document.body.style.overflow = open ? "hidden" : "";
+}
+$("#help-open").onclick = () => showHelp(true);
+$("#help-close").onclick = () => showHelp(false);
+help.onclick = e => { if (e.target === help) showHelp(false); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") showHelp(false); });
 
 $("#reconnect").onclick = () => {
   const btn = $("#reconnect");
@@ -501,10 +628,10 @@ $("#reconnect").onclick = () => {
   setTimeout(() => btn.classList.remove("busy"), 2500);
 };
 
-// Pushed by the Mac app: lightning flashes (so thunder lands with them) and connection changes
+// Pushed by the Mac app: connection changes, and light cues the sound follows (thunder on a flash)
 window.lampEvent = (type, value) => {
-  if (type === "flash") Sound.thunder(value);
   if (type === "status") request("GET", "/api/state");
+  else Sound.cue(type, value);
 };
 
 const mute = $("#mute");
@@ -518,6 +645,7 @@ applySoundOn();
 mute.onclick = () => {
   soundOn = !soundOn;
   applySoundOn();
+  music({ volume: musicVolume() });
   try { localStorage.setItem("soundOn", soundOn); } catch {}
 };
 
@@ -530,6 +658,8 @@ volume.addEventListener("input", () => {
   Sound.setVolume(volume.value / 100);
   try { localStorage.setItem("volume", volume.value); } catch {}
 });
+volume.addEventListener("change", () => music({ volume: musicVolume() }));
+$("#playpause").onclick = () => pauseSound(!paused);
 
 function bindSlider(id, toPayload, key = id) {
   const el = $("#" + id);

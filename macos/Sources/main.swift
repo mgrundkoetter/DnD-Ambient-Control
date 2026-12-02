@@ -11,6 +11,7 @@ let appName = "DnD-Ambient-Control"
 /// using the same routes as the Python server.
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKUIDelegate {
     private let controller = Controller()
+    private let spotify = Spotify()
     private var window: NSWindow!
     private let encoder = JSONEncoder()
 
@@ -26,8 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         webView.setValue(false, forKey: "drawsBackground")
         webView.isInspectable = true
 
-        controller.onFlash = { [weak webView] flashes in
-            webView?.evaluateJavaScript("window.lampEvent?.('flash', \(flashes))")
+        controller.onCue = { [weak webView] cue, value in
+            webView?.evaluateJavaScript("window.lampEvent?.('\(cue)', \(value))")
         }
         controller.lamp.onStatus = { [weak webView] connected in
             webView?.evaluateJavaScript("window.lampEvent?.('status', \(connected))")
@@ -77,6 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             controller.addScene(named: body["name"] as? String ?? "", sound: body["sound"] as? String)
         case ("DELETE", _) where path.hasPrefix("/api/scenes/"):
             controller.deleteScene(id: String(path.dropFirst("/api/scenes/".count)))
+        case ("POST", "/api/playlists"):
+            controller.setPlaylist(body["uri"] as? String, for: body["scene"] as? String ?? "")
+        case ("POST", "/api/music"):
+            return spotify.handle(body) { failure in replyHandler(failure == nil ? "null" : nil, failure?.rawValue) }
         default:
             return replyHandler(nil, "not found")
         }
@@ -94,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         alert.messageText = prompt
         alert.addButton(withTitle: L("Save", "Speichern"))
         alert.addButton(withTitle: L("Cancel", "Abbrechen"))
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
         field.stringValue = defaultText ?? ""
         alert.accessoryView = field
         alert.window.initialFirstResponder = field

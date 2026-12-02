@@ -19,7 +19,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$("${SWIFT[@]}" --show-bin-path)/DnDAmbientControl" "$APP/Contents/MacOS/"
 cp macos/Info.plist "$APP/Contents/"
-cp web/index.html web/i18n.js web/sound.js "$BUILD/AppIcon.icns" "$APP/Contents/Resources/"
+cp web/index.html web/i18n.js web/sound.js web/help.js "$BUILD/AppIcon.icns" "$APP/Contents/Resources/"
 cp -R macos/Resources/ "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 

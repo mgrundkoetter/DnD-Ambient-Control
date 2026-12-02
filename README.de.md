@@ -25,9 +25,11 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 - An/Aus, Helligkeit, Farbe (Farbkreis und Farbtupfer)
 - Weißton: Amber- und Weiß-LEDs getrennt regelbar, Presets von Kerzenwarm bis Kaltweiß
 - Alle eingebauten Effekte der Lampe (Sprung, Verlauf, Pulsieren, Strobe) mit Tempo
-- Atmo-Effekte, die die App selbst animiert: Kaminfeuer, Kerzenschein, Gewitter
-- 12 fertige Szenen (Taverne, Dungeon, Kampf, Bosskampf …), eigene Szenen speicherbar
+- Atmo-Effekte, die die App selbst animiert: Kaminfeuer, Kerzenschein, Gewitter, Herzschlag, Portal
+- 20 fertige Szenen (Taverne, Marktplatz, Tempel, Unterreich, Schiff auf See, Bosskampf …), eigene Szenen speicherbar
 - Synthetisierte Soundkulisse pro Szene, Lautstärke und Stummschalter
+- Mac-App: Spotify-Playlist pro Szene statt Synthi-Sound
+- Eingebaute Hilfe mit Kurzanleitung zur Inbetriebnahme der Lampen (das ? oben)
 - Verbindungsstatus mit Button zum Neuverbinden, falls die Lampe wegfällt
 - Oberfläche auf Deutsch und Englisch: folgt der Systemsprache, umschaltbar oben rechts
 
@@ -73,7 +75,8 @@ open DnD-Ambient-Control.app
 
 Beim ersten Start fragt macOS nach Zugriff aufs lokale Netzwerk, diesen erlauben. Die App lässt sich danach in den Programme-Ordner ziehen.
 
-- Eigene Szenen liegen unter `~/Library/Application Support/DnD-Ambient-Control/scenes.json`.
+- Eigene Szenen liegen unter `~/Library/Application Support/DnD-Ambient-Control/scenes.json`, Spotify-Links daneben in `playlists.json`.
+- Spotify: Auf „Bearbeiten“ tippen, dann auf das ♫ einer Szene, und einen Playlist-Link einfügen. Die App spielt ihn per AppleScript in der Spotify-App ab. macOS fragt einmal, ob sie Spotify steuern darf. Heruntergeladene Playlists laufen auch offline im Lampen-WLAN.
 - Nach Änderungen an `web/` oder `macos/` einfach `./build-app.sh` erneut ausführen.
 
 ## Windows und Linux
@@ -101,7 +104,7 @@ caffeinate -i python3 server.py
 - Öffnet `http://localhost:8765` automatisch und zeigt im Terminal einen Live-Status.
 - Vom iPhone im selben Lampen-WLAN: `http://<Mac-IP>:8765`, z. B. `http://192.168.2.5:8765`.
 - Eigene Szenen liegen hier in `scenes.json` im Projektordner.
-- Einschränkung: Der Donner läuft im Browser nicht synchron zum Blitz, sondern zufällig.
+- Einschränkung: Donner, Herzschlag und Portal-Blitze klingen im Browser nicht synchron zum Licht, sondern zufällig.
 
 ## Protokoll
 
@@ -137,6 +140,7 @@ python3 probe.py effect 89
 | `web/index.html` | Oberfläche, gemeinsam für App und Browser |
 | `web/i18n.js` | Texte der Oberfläche auf Englisch und Deutsch |
 | `web/sound.js` | Soundkulissen (Web Audio, keine Audiodateien) |
+| `web/help.js` | Hilfeseite auf Deutsch und Englisch |
 | `macos/` | Swift-App: Fenster, Lampenverbindung, Szenen, Atmo-Effekte |
 | `build-app.sh` | Baut `DnD-Ambient-Control.app` inkl. Icon |
 | `.github/workflows/build.yml` | Baut die Windows- und Linux-Version |

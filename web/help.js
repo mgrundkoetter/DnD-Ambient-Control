@@ -1,0 +1,70 @@
+// Help page content in English and German. Sections marked data-only="app" show only in the Mac app.
+
+const HELP = {
+  en: `
+<h2>What it does</h2>
+<p>DnD-Ambient-Control sets the mood at the table. It controls the Oloaxolx ZQ01248EU par lights over Wi-Fi and plays a matching soundscape. A scene combines both: one tap gives you the tavern, the dungeon or the boss fight.</p>
+
+<h2>Setting up the lamps</h2>
+<ol>
+  <li>Charge the lamps and switch them on.</li>
+  <li>Pick one lamp as the master. In its menu, select <code>WIFI</code> with the up and down keys and confirm. The display then shows <code>LED-xxx</code>.</li>
+  <li>Put the other lamps into sync/slave mode. They copy everything the master does over wireless DMX.</li>
+  <li>Join the Wi-Fi <code>LED-xxx</code> with your computer. If it's also on a cable, internet keeps working.</li>
+  <li>Start the app. The top shows a green dot and “connected”. If not, tap “Reconnect”.</li>
+</ol>
+
+<h2>Using it</h2>
+<ul>
+  <li><b>Scenes</b> set light and sound together. Tap one to start it.</li>
+  <li><b>Color, White, Effects</b> control the light directly. Effects are the lamp's built-in programs, and Speed sets their tempo.</li>
+  <li><b>Ambience</b> holds animations the app plays itself, such as fireplace, thunderstorm or heartbeat. They run only while the app stays open.</li>
+  <li><b>Your own scenes</b>: set up the light, then tap “+ Save current”. To delete one, tap “Edit”, then the ×.</li>
+  <li>The slider next to “Sound” sets the volume, and ▶︎/❚❚ next to it pauses and resumes the sound. The speaker button mutes it, and the power button switches the lamps on and off.</li>
+</ul>
+
+<section data-only="app">
+<h2>Spotify</h2>
+<p>Any scene can play a Spotify playlist instead of its synthesized sound, for example a tavern playlist with lutes and chatter. You need the Spotify desktop app on this Mac.</p>
+<ol>
+  <li>In Spotify, open a playlist, then choose Share → Copy link.</li>
+  <li>Here, tap “Edit”, then the ♫ on a scene, and paste the link. An empty field returns the scene to its synthesized sound.</li>
+  <li>On first use, macOS asks whether this app may control Spotify. Allow it. If you declined, turn it on under System Settings → Privacy &amp; Security → Automation.</li>
+</ol>
+<p>The lamp Wi-Fi has no internet. Download the playlists in Spotify beforehand, and they play offline. The volume slider and the mute button control Spotify too.</p>
+</section>
+`,
+  de: `
+<h2>Was die App macht</h2>
+<p>DnD-Ambient-Control sorgt für Stimmung am Spieltisch. Die App steuert die Par-Lights Oloaxolx ZQ01248EU per WLAN und spielt eine passende Geräuschkulisse. Eine Szene verbindet beides: Ein Tipp, und ihr sitzt in der Taverne, im Dungeon oder im Bosskampf.</p>
+
+<h2>Lampen in Betrieb nehmen</h2>
+<ol>
+  <li>Lampen laden und einschalten.</li>
+  <li>Eine Lampe wird der Master. In ihrem Menü mit den Auf- und Ab-Tasten <code>WIFI</code> wählen und bestätigen. Das Display zeigt dann <code>LED-xxx</code>.</li>
+  <li>Die übrigen Lampen in den Sync-/Slave-Modus stellen. Sie übernehmen per Funk-DMX alles, was der Master macht.</li>
+  <li>Den Rechner mit dem WLAN <code>LED-xxx</code> verbinden. Hängt er zusätzlich am Kabel, läuft das Internet weiter.</li>
+  <li>App starten. Oben stehen ein grüner Punkt und „verbunden“. Falls nicht, auf „Neu verbinden“ tippen.</li>
+</ol>
+
+<h2>Bedienung</h2>
+<ul>
+  <li><b>Szenen</b> stellen Licht und Sound gemeinsam ein. Ein Tipp startet sie.</li>
+  <li><b>Farbe, Weiß, Effekte</b> steuern das Licht direkt. Effekte sind die eingebauten Programme der Lampe, Tempo regelt ihre Geschwindigkeit.</li>
+  <li><b>Atmo</b> enthält Animationen, die die App selbst abspielt, etwa Kaminfeuer, Gewitter oder Herzschlag. Sie laufen nur, solange die App offen bleibt.</li>
+  <li><b>Eigene Szenen</b>: Licht einstellen, dann „+ Aktuelles speichern“. Zum Löschen auf „Bearbeiten“ und dann auf das × tippen.</li>
+  <li>Der Regler neben „Sound“ stellt die Lautstärke ein, ▶︎/❚❚ daneben pausiert den Sound und setzt ihn fort. Die Lautsprecher-Taste schaltet ihn stumm, die Power-Taste schaltet die Lampen an und aus.</li>
+</ul>
+
+<section data-only="app">
+<h2>Spotify</h2>
+<p>Jede Szene kann statt des Synthi-Sounds eine Spotify-Playlist spielen, zum Beispiel eine Tavernen-Playlist mit Laute und Stimmengewirr. Dafür muss die Spotify-App auf diesem Mac installiert sein.</p>
+<ol>
+  <li>In Spotify eine Playlist öffnen, dann Teilen → Link kopieren.</li>
+  <li>Hier auf „Bearbeiten“ tippen, dann auf das ♫ einer Szene, und den Link einfügen. Ein leeres Feld schaltet die Szene zurück auf den Synthi-Sound.</li>
+  <li>Beim ersten Mal fragt macOS, ob diese App Spotify steuern darf. Erlauben. Falls abgelehnt: Systemeinstellungen → Datenschutz &amp; Sicherheit → Automation.</li>
+</ol>
+<p>Das Lampen-WLAN hat kein Internet. Playlists vorher in Spotify herunterladen, dann laufen sie offline. Lautstärkeregler und Stummschalter gelten auch für Spotify.</p>
+</section>
+`,
+};

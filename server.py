@@ -2,6 +2,7 @@
 """Web control for the lamps. Run: python3 server.py (opens http://localhost:8765)"""
 
 import json
+import math
 import os
 import random
 import re
@@ -52,21 +53,32 @@ EFFECT_NAMES = {
     0x9A: "Strobe Cyan", 0x9B: "Strobe Magenta", 0x9C: "Strobe Weiß",
 }
 
-AMBIENCES = {"fire": "Kaminfeuer", "candle": "Kerzenschein", "lightning": "Gewitter"}
+AMBIENCES = {
+    "fire": "Kaminfeuer", "candle": "Kerzenschein", "lightning": "Gewitter",
+    "heartbeat": "Herzschlag", "portal": "Portal",
+}
 
 BUILTIN_SCENES = [
-    ("taverne",     "Taverne",       {"kind": "white", "white": [100, 35], "brightness": 70}),
-    ("kamin",       "Kaminfeuer",    {"kind": "ambience", "ambience": "fire", "brightness": 80, "speed": 50}),
-    ("kerzen",      "Kerzenschein",  {"kind": "ambience", "ambience": "candle", "brightness": 45, "speed": 40}),
-    ("tag",         "Tageslicht",    {"kind": "white", "white": [20, 100], "brightness": 100}),
-    ("wald",        "Wald",          {"kind": "color", "rgb": [40, 160, 20], "brightness": 55}),
-    ("dungeon",     "Dungeon",       {"kind": "color", "rgb": [20, 30, 110], "brightness": 25}),
-    ("unterwasser", "Unterwasser",   {"kind": "effect", "effect": 0x94, "speed": 20, "brightness": 60}),
-    ("magie",       "Arkane Magie",  {"kind": "effect", "effect": 0x90, "speed": 35, "brightness": 70}),
-    ("gift",        "Gift & Untote", {"kind": "color", "rgb": [90, 255, 0], "brightness": 40}),
-    ("gewitter",    "Gewitter",      {"kind": "ambience", "ambience": "lightning", "brightness": 100, "speed": 50}),
-    ("kampf",       "Kampf",         {"kind": "effect", "effect": 0x8B, "speed": 65, "brightness": 100}),
-    ("boss",        "Bosskampf",     {"kind": "effect", "effect": 0x93, "speed": 80, "brightness": 100}),
+    ("taverne",     "Taverne",         {"kind": "white", "white": [100, 35], "brightness": 70}),
+    ("markt",       "Marktplatz",      {"kind": "white", "white": [30, 100], "brightness": 90}),
+    ("kamin",       "Kaminfeuer",      {"kind": "ambience", "ambience": "fire", "brightness": 80, "speed": 50}),
+    ("lager",       "Lagerfeuer",      {"kind": "ambience", "ambience": "fire", "brightness": 50, "speed": 40}),
+    ("kerzen",      "Kerzenschein",    {"kind": "ambience", "ambience": "candle", "brightness": 45, "speed": 40}),
+    ("morgen",      "Morgendämmerung", {"kind": "white", "white": [100, 10], "brightness": 30}),
+    ("tag",         "Tageslicht",      {"kind": "white", "white": [20, 100], "brightness": 100}),
+    ("wald",        "Wald",            {"kind": "color", "rgb": [40, 160, 20], "brightness": 55}),
+    ("tempel",      "Tempel",          {"kind": "color", "rgb": [255, 190, 60], "brightness": 80}),
+    ("dungeon",     "Dungeon",         {"kind": "color", "rgb": [20, 30, 110], "brightness": 25}),
+    ("unterreich",  "Unterreich",      {"kind": "effect", "effect": 0x8F, "speed": 15, "brightness": 35}),
+    ("unterwasser", "Unterwasser",     {"kind": "effect", "effect": 0x94, "speed": 20, "brightness": 60}),
+    ("schiff",      "Schiff auf See",  {"kind": "color", "rgb": [30, 80, 140], "brightness": 50}),
+    ("magie",       "Arkane Magie",    {"kind": "effect", "effect": 0x90, "speed": 35, "brightness": 70}),
+    ("portal",      "Portal",          {"kind": "ambience", "ambience": "portal", "brightness": 80, "speed": 50}),
+    ("gift",        "Gift & Untote",   {"kind": "color", "rgb": [90, 255, 0], "brightness": 40}),
+    ("gewitter",    "Gewitter",        {"kind": "ambience", "ambience": "lightning", "brightness": 100, "speed": 50}),
+    ("herzschlag",  "Herzschlag",      {"kind": "ambience", "ambience": "heartbeat", "brightness": 80, "speed": 50}),
+    ("kampf",       "Kampf",           {"kind": "effect", "effect": 0x8B, "speed": 65, "brightness": 100}),
+    ("boss",        "Bosskampf",       {"kind": "effect", "effect": 0x93, "speed": 80, "brightness": 100}),
 ]
 
 
@@ -251,6 +263,30 @@ class Controller:
                 self.lamp.send(night)
                 time.sleep(random.uniform(0.06, 0.2))
 
+    def _run_heartbeat(self, stop: threading.Event) -> None:
+        """Lub-dub: a strong and a weaker red pulse, each fading in two steps, then a rest."""
+        steps = [(red, hold) for peak in (255, 150) for red, hold in ((peak, 0.07), (peak * 2 // 5, 0.07), (40, 0.12))]
+        while True:
+            for red, hold in steps:
+                self.lamp.send(lamp.rgb(red, 0, 0))
+                if stop.wait(hold):
+                    return
+            if stop.wait(0.6 * self._pace()):
+                return
+
+    def _run_portal(self, stop: threading.Event) -> None:
+        """Swirls between violet and cyan, with a bright surge now and then."""
+        phase = 0.0
+        while not stop.is_set():
+            if random.random() < 0.012:
+                self.lamp.send(lamp.rgb(220, 200, 255))
+                stop.wait(0.08)
+                continue
+            k = (math.sin(phase) + 1) / 2
+            self.lamp.send(lamp.rgb(int(150 * (1 - k)), int(200 * k), 255))
+            stop.wait(0.1)
+            phase += 0.1 / self._pace()
+
     def snapshot(self) -> dict:
         return {
             "state": self.state, "connected": self.lamp.connected,
@@ -264,6 +300,7 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
     "/sound.js": ("sound.js", "text/javascript; charset=utf-8"),
+    "/help.js": ("help.js", "text/javascript; charset=utf-8"),
 }
 
 
