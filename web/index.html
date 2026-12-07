@@ -153,7 +153,7 @@
   #speed-row { display: none; }
   .panel-effect.active ~ #speed-row, .panel-ambience.active ~ #speed-row { display: grid; }
 
-  /* Language switch */
+  /* Top bar: lamp link, help, language */
 
   .topbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
   .help-open { width: 26px; border-radius: 8px; background: var(--card); color: var(--muted); font-size: 13px; font-weight: 700; }
@@ -174,9 +174,11 @@
     position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%;
     background: var(--card-hi); color: var(--muted); font-size: 18px; line-height: 1;
   }
-  .lang-switch { display: flex; background: var(--card); border-radius: 8px; padding: 2px; }
-  .lang-switch button { padding: 3px 10px; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; }
-  .lang-switch button.active { background: var(--card-hi); color: var(--text); }
+  .switch { display: flex; background: var(--card); border-radius: 8px; padding: 2px; }
+  .switch button { padding: 3px 10px; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .05em; }
+  .switch button.active { background: var(--card-hi); color: var(--text); }
+  .link { display: flex; gap: 8px; margin-right: auto; }
+  .link[hidden] { display: none; }
 
   /* Color wheel: hue around the rim, white towards the centre (HSV at full value) */
 
@@ -195,8 +197,15 @@
 <body>
 
 <div class="topbar">
+  <div class="link" id="link" hidden>
+    <div class="switch" id="link-switch" role="group" data-i18n-aria="aria.link">
+      <button data-link="wifi" data-i18n="link.wifi"></button>
+      <button data-link="dmx" data-i18n="link.dmx"></button>
+    </div>
+    <button class="help-open" id="setup-open" data-i18n-aria="aria.setup">i</button>
+  </div>
   <button class="help-open" id="help-open" data-i18n-aria="aria.help">?</button>
-  <div class="lang-switch" id="lang-switch" role="group" aria-label="Language">
+  <div class="switch" id="lang-switch" role="group" aria-label="Language">
     <button data-lang="en">EN</button>
     <button data-lang="de">DE</button>
   </div>
@@ -495,8 +504,11 @@ function setSlider(id, value) {
 function render(snapshot) {
   app = snapshot;
   const s = app.state;
-  setStatus(app.connected, app.connected ? "status.connected" : "status.lampUnreachable");
+  const offline = app.link === "dmx" ? "status.adapterMissing" : "status.lampUnreachable";
+  setStatus(app.connected, app.connected ? "status.connected" : offline);
   $("#reconnect").hidden = app.connected;
+  $("#link").hidden = !app.link;
+  $$("#link-switch button").forEach(b => b.classList.toggle("active", b.dataset.link === app.link));
   $("#power").classList.toggle("on", s.on);
 
   setSlider("brightness", s.brightness);
@@ -667,8 +679,7 @@ function applyLang() {
   $("#edit").textContent = t($("#scenes").classList.contains("editing") ? "done" : "edit");
   $$("#lang-switch button").forEach(b => b.classList.toggle("active", b.dataset.lang === lang));
   setStatus(statusKey[1], statusKey[0]);
-  $("#help-body").innerHTML = HELP[lang];
-  $$("#help-body [data-only=app]").forEach(el => el.hidden = !bridge);
+  if (!help.hidden) renderHelp();
   renderControls();
   if (app) { renderScenes(); markActive(); }
 }
@@ -705,16 +716,28 @@ $("#edit").onclick = () => {
   $("#edit").textContent = t(editing ? "done" : "edit");
 };
 $$("#lang-switch button").forEach(b => b.onclick = () => { setLang(b.dataset.lang); applyLang(); });
+$$("#link-switch button").forEach(b => b.onclick = () => request("POST", "/api/link", { link: b.dataset.link }));
+
+// The help dialog shows the full help page, or the lamp setup for the chosen connection
 
 const help = $("#help");
-function showHelp(open) {
+let helpPage = null;  // "help" or "setup"
+function renderHelp() {
+  $("#help-body").innerHTML = helpPage === "setup" ? SETUP[lang][app?.link ?? "wifi"] : HELP[lang];
+  $$("#help-body [data-only=app]").forEach(el => el.hidden = !bridge);
+}
+function showHelp(page) {
+  helpPage = page;
+  if (page) renderHelp();
+  const open = !!page;
   help.hidden = !open;
   document.body.style.overflow = open ? "hidden" : "";
 }
-$("#help-open").onclick = () => showHelp(true);
-$("#help-close").onclick = () => showHelp(false);
-help.onclick = e => { if (e.target === help) showHelp(false); };
-document.addEventListener("keydown", e => { if (e.key === "Escape") showHelp(false); });
+$("#help-open").onclick = () => showHelp("help");
+$("#setup-open").onclick = () => showHelp("setup");
+$("#help-close").onclick = () => showHelp(null);
+help.onclick = e => { if (e.target === help) showHelp(null); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") showHelp(null); });
 
 $("#countdown-cancel").onclick = () => startCountdown(0);
 setInterval(tickCountdown, 250);

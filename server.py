@@ -14,20 +14,21 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import dmx
 import lamp
 
 PORT = 8765
 APP_NAME = "DnD-Ambient-Control"
 
-# A PyInstaller build unpacks web/ into a temp dir, so scenes go to the user's data dir there.
+# A PyInstaller build unpacks web/ into a temp dir, so scenes and settings go to the user's data dir there.
 
 FROZEN = getattr(sys, "frozen", False)
 WEB = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "web"
 
 
-def scenes_file() -> Path:
+def data_dir() -> Path:
     if not FROZEN:
-        return Path(__file__).parent / "scenes.json"
+        return Path(__file__).parent
     if sys.platform == "win32":
         base = Path(os.environ["APPDATA"])
     elif sys.platform == "darwin":
@@ -36,10 +37,11 @@ def scenes_file() -> Path:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     folder = base / APP_NAME
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / "scenes.json"
+    return folder
 
 
-SCENES_FILE = scenes_file()
+SCENES_FILE = data_dir() / "scenes.json"
+SETTINGS_FILE = data_dir() / "settings.json"
 
 # Labels for the terminal log. The UI carries its own translated catalog.
 
@@ -161,7 +163,6 @@ class Runner:
 
 class Controller:
     def __init__(self):
-        self.lamp = lamp.Lamp(on_status=lambda ok: log("Lampe verbunden" if ok else "Lampe nicht erreichbar – ist der Rechner im LED-WLAN?"))
         self.lock = threading.Lock()
         self.state = {
             "on": True, "kind": "color", "rgb": [255, 255, 255], "white": [0, 100],
@@ -171,6 +172,42 @@ class Controller:
         self.fade = Runner()  # brightness ramps of scene transitions
         self.countdown: tuple[float, float] | None = None  # start and end on the monotonic clock
         self.scenes = self._load_scenes()
+        self.link = self._load_settings().get("link", "wifi")
+        self.lamp = self._make_link(self.link)
+
+    # Link: Wi-Fi to the master, or a USB-DMX cable into it
+
+    def _make_link(self, name: str):
+        if name == "dmx":
+            if dmx.serial is None:
+                log("USB-DMX braucht pyserial: pip install pyserial")
+            return dmx.DMXLink(on_status=lambda ok: log("USB-DMX-Adapter gefunden" if ok else "USB-DMX-Adapter nicht gefunden"))
+        return lamp.WiFiLink(on_status=lambda ok: log("Lampe verbunden" if ok else "Lampe nicht erreichbar – ist der Rechner im LED-WLAN?"))
+
+    def start_link(self) -> None:
+        """DMX streams levels from the first frame on, so a new link gets the whole state at once."""
+        if not self.lamp.connect():
+            log("USB-DMX-Adapter nicht gefunden" if self.link == "dmx" else "Lampe nicht erreichbar – ist der Rechner im LED-WLAN?")
+        if self.link == "dmx":
+            self._restore()
+
+    def set_link(self, name: str) -> None:
+        with self.lock:
+            if name == self.link or name not in ("wifi", "dmx"):
+                return
+            log("Verbindung: " + ("USB-DMX" if name == "dmx" else "WLAN"))
+            self.link = name
+            self._save_settings()
+            self.lamp.on_status = None
+            self.lamp.disconnect()
+            self.lamp = self._make_link(name)
+            self.start_link()
+
+    def _load_settings(self) -> dict:
+        return json.loads(SETTINGS_FILE.read_text(encoding="utf-8")) if SETTINGS_FILE.exists() else {}
+
+    def _save_settings(self) -> None:
+        SETTINGS_FILE.write_text(json.dumps({"link": self.link}, indent=2), encoding="utf-8")
 
     # Scenes
 
@@ -218,44 +255,44 @@ class Controller:
     def _apply(self, req: dict) -> None:
 
         s = self.state
-        frames = []
+        commands = []
 
         if "on" in req:
             self.fade.cancel()
             s["on"] = bool(req["on"])
             if not s["on"]:
                 self._stop_ambience()
-            frames.append(lamp.power(s["on"]))
+            commands.append(lamp.power(s["on"]))
 
         if "rgb" in req:
             self._stop_ambience()
             s["kind"], s["rgb"] = "color", [clamp(v, 0, 255) for v in req["rgb"]]
-            frames.append(lamp.rgb(*s["rgb"]))
+            commands.append(lamp.rgb(*s["rgb"]))
 
         if "white" in req:
             self._stop_ambience()
             s["kind"], s["white"] = "white", [clamp(v, 0, 100) for v in req["white"]]
-            frames.append(lamp.white(*s["white"]))
+            commands.append(lamp.white(*s["white"]))
 
         if "effect" in req:
             self._stop_ambience()
             s["kind"], s["effect"] = "effect", clamp(req["effect"], 0x87, 0x9C)
-            frames.append(lamp.effect(s["effect"]))
+            commands.append(lamp.effect(s["effect"]))
             if "speed" not in req:
-                frames.append(lamp.speed(s["speed"]))
+                commands.append(lamp.speed(s["speed"]))
 
         if "speed" in req:
             s["speed"] = clamp(req["speed"], 0, 100)
             if s["kind"] == "effect":
-                frames.append(lamp.speed(s["speed"]))
+                commands.append(lamp.speed(s["speed"]))
 
         if "brightness" in req:
             self.fade.cancel()
             s["brightness"] = clamp(req["brightness"], 0, 100)
-            frames.append(lamp.brightness(s["brightness"]))
+            commands.append(lamp.brightness(s["brightness"]))
 
-        if frames:
-            self.lamp.send(*frames)
+        if commands:
+            self.lamp.send(*commands)
 
         if req.get("ambience") in AMBIENCES:
             s["kind"], s["ambience"] = "ambience", req["ambience"]
@@ -345,14 +382,14 @@ class Controller:
         s = self.state
         if not s["on"]:
             return self.lamp.send(lamp.power(False))
-        frames = [lamp.brightness(s["brightness"])]
+        commands = [lamp.brightness(s["brightness"])]
         if s["kind"] == "color":
-            frames.append(lamp.rgb(*s["rgb"]))
+            commands.append(lamp.rgb(*s["rgb"]))
         elif s["kind"] == "white":
-            frames.append(lamp.white(*s["white"]))
+            commands.append(lamp.white(*s["white"]))
         elif s["kind"] == "effect":
-            frames += [lamp.effect(s["effect"]), lamp.speed(s["speed"])]
-        self.lamp.send(*frames)
+            commands += [lamp.effect(s["effect"]), lamp.speed(s["speed"])]
+        self.lamp.send(*commands)
         if self.countdown and self.countdown[1] > time.monotonic():
             self.animation.start(self._run_countdown, *self.countdown)
         elif s["kind"] == "ambience" and s["ambience"]:
@@ -419,7 +456,7 @@ class Controller:
     def snapshot(self) -> dict:
         left = self.countdown[1] - time.monotonic() if self.countdown else 0
         return {
-            "state": self.state, "connected": self.lamp.connected,
+            "state": self.state, "connected": self.lamp.connected, "link": self.link,
             "scenes": self.scenes, "countdown": round(left, 1) if left > 0 else None,
         }
 
@@ -467,6 +504,8 @@ class Handler(BaseHTTPRequestHandler):
             ctl.apply(self._body())
         elif self.path == "/api/reconnect":
             ctl.lamp.reconnect()
+        elif self.path == "/api/link":
+            ctl.set_link(str(self._body().get("link", "")))
         elif self.path == "/api/scenes":
             body = self._body()
             ctl.add_scene(str(body.get("name", "")), body.get("sound"))
@@ -499,8 +538,7 @@ if __name__ == "__main__":
         os.system("")
 
     print(f"{APP_NAME}: {url}   (beenden mit Ctrl+C)\n")
-    if not ctl.lamp.send():
-        log("Lampe nicht erreichbar – ist der Rechner im LED-WLAN?")
+    ctl.start_link()
     webbrowser.open(url)
     try:
         server.serve_forever()

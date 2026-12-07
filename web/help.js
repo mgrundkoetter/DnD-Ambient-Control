@@ -1,18 +1,64 @@
-// Help page content in English and German. Sections marked data-only="app" show only in the Mac app.
+// Help content in English and German. Sections marked data-only="app" show only in the Mac app.
+// SETUP is the lamp setup per connection, shown by the ⓘ next to the Wi-Fi/USB-DMX switch and in the help page.
+
+const SETUP = {
+  en: {
+    wifi: `
+<h2>Setup for Wi-Fi</h2>
+<p>The app talks to one lamp, the master, over its own Wi-Fi. The master passes everything on to the other lamps over wireless DMX. The lamp keys are <b>MENU</b>, <b>UP</b>, <b>DOWN</b> and <b>ENTER</b>.</p>
+<ol>
+  <li>Charge the lamps and switch them on.</li>
+  <li><b>Master:</b> press MENU until <code>WIFI</code> shows, then ENTER. The display then shows <code>LED-xxx</code>, the name of its Wi-Fi.</li>
+  <li><b>Other lamps:</b> put them into sync/slave mode. If one doesn't follow, set <code>2.4G</code> to <code>ON</code> in its menu and in the master's.</li>
+  <li><b>Computer:</b> join the Wi-Fi <code>LED-xxx</code>. If it's also on a cable, internet keeps working.</li>
+  <li><b>App:</b> choose “Wi-Fi” at the top left. A green dot and “connected” show the link works. If not, tap “Reconnect”.</li>
+</ol>`,
+    dmx: `
+<h2>Setup for USB-DMX</h2>
+<p>A USB-DMX cable (FTDI, “Open DMX”) connects the computer to the master. The master passes everything on to the other lamps over wireless DMX, and the computer stays on its normal network. The lamp keys are <b>MENU</b>, <b>UP</b>, <b>DOWN</b> and <b>ENTER</b>.</p>
+<ol>
+  <li>Plug the cable into the computer and into the master's DMX input.</li>
+  <li><b>Address:</b> on the master, press MENU until <code>A001</code> shows, then ENTER. Pick <code>A001</code> with UP/DOWN and confirm with ENTER. On the remote, the <b>0</b> key does the same.</li>
+  <li><b>Channel mode:</b> press MENU until <code>Chnd</code> shows, then ENTER. Pick <code>10CH</code> with UP/DOWN and confirm with ENTER.</li>
+  <li><b>Optional:</b> under <code>FAIL</code>, choose <code>HOLd</code>. The lamps then keep their light when the app quits. With <code>BLnd</code> they go dark.</li>
+  <li><b>Other lamps:</b> leave them in sync/slave mode. If one doesn't follow, set <code>2.4G</code> to <code>ON</code> in its menu and in the master's.</li>
+  <li><b>App:</b> choose “USB-DMX” at the top left. A green dot and “connected” mean the cable was found.</li>
+</ol>
+<p>Over DMX the app draws the effects itself, so they look slightly different than over Wi-Fi.</p>`,
+  },
+  de: {
+    wifi: `
+<h2>Einrichtung für WLAN</h2>
+<p>Die App spricht mit einer Lampe, dem Master, über dessen eigenes WLAN. Der Master gibt alles per Funk-DMX an die übrigen Lampen weiter. Die Tasten an der Lampe heißen <b>MENU</b>, <b>UP</b>, <b>DOWN</b> und <b>ENTER</b>.</p>
+<ol>
+  <li>Lampen laden und einschalten.</li>
+  <li><b>Master:</b> MENU drücken, bis <code>WIFI</code> erscheint, dann ENTER. Das Display zeigt danach <code>LED-xxx</code>, den Namen seines WLANs.</li>
+  <li><b>Übrige Lampen:</b> in den Sync-/Slave-Modus stellen. Folgt eine nicht, in ihrem Menü und beim Master <code>2.4G</code> auf <code>ON</code> stellen.</li>
+  <li><b>Rechner:</b> mit dem WLAN <code>LED-xxx</code> verbinden. Hängt er zusätzlich am Kabel, läuft das Internet weiter.</li>
+  <li><b>App:</b> oben links „WLAN“ wählen. Ein grüner Punkt und „verbunden“ zeigen, dass es klappt. Falls nicht, auf „Neu verbinden“ tippen.</li>
+</ol>`,
+    dmx: `
+<h2>Einrichtung für USB-DMX</h2>
+<p>Ein USB-DMX-Kabel (FTDI, „Open DMX“) verbindet den Rechner mit dem Master. Der Master gibt alles per Funk-DMX an die übrigen Lampen weiter, und der Rechner bleibt in seinem normalen Netz. Die Tasten an der Lampe heißen <b>MENU</b>, <b>UP</b>, <b>DOWN</b> und <b>ENTER</b>.</p>
+<ol>
+  <li>Kabel an den Rechner und an den DMX-Eingang des Masters stecken.</li>
+  <li><b>Adresse:</b> am Master MENU drücken, bis <code>A001</code> erscheint, dann ENTER. Mit UP/DOWN <code>A001</code> wählen und mit ENTER bestätigen. Auf der Fernbedienung erledigt das die Taste <b>0</b>.</li>
+  <li><b>Kanalmodus:</b> MENU drücken, bis <code>Chnd</code> erscheint, dann ENTER. Mit UP/DOWN <code>10CH</code> wählen und mit ENTER bestätigen.</li>
+  <li><b>Optional:</b> unter <code>FAIL</code> den Wert <code>HOLd</code> wählen. Dann behalten die Lampen ihr Licht, wenn die App beendet wird. Mit <code>BLnd</code> werden sie dunkel.</li>
+  <li><b>Übrige Lampen:</b> im Sync-/Slave-Modus lassen. Folgt eine nicht, in ihrem Menü und beim Master <code>2.4G</code> auf <code>ON</code> stellen.</li>
+  <li><b>App:</b> oben links „USB-DMX“ wählen. Ein grüner Punkt und „verbunden“ heißen, dass das Kabel gefunden wurde.</li>
+</ol>
+<p>Über DMX zeichnet die App die Effekte selbst, deshalb sehen sie etwas anders aus als über WLAN.</p>`,
+  },
+};
 
 const HELP = {
   en: `
 <h2>What it does</h2>
-<p>DnD-Ambient-Control sets the mood at the table. It controls the Oloaxolx ZQ01248EU par lights over Wi-Fi and plays a matching soundscape. A scene combines both: one tap gives you the tavern, the dungeon or the boss fight.</p>
+<p>DnD-Ambient-Control sets the mood at the table. It controls the Oloaxolx ZQ01248EU par lights over Wi-Fi or a USB-DMX cable and plays a matching soundscape. A scene combines both: one tap gives you the tavern, the dungeon or the boss fight.</p>
 
-<h2>Setting up the lamps</h2>
-<ol>
-  <li>Charge the lamps and switch them on.</li>
-  <li>Pick one lamp as the master. In its menu, select <code>WIFI</code> with the up and down keys and confirm. The display then shows <code>LED-xxx</code>.</li>
-  <li>Put the other lamps into sync/slave mode. They copy everything the master does over wireless DMX.</li>
-  <li>Join the Wi-Fi <code>LED-xxx</code> with your computer. If it's also on a cable, internet keeps working.</li>
-  <li>Start the app. The top shows a green dot and “connected”. If not, tap “Reconnect”.</li>
-</ol>
+${SETUP.en.wifi}
+${SETUP.en.dmx}
 
 <h2>Using it</h2>
 <ul>
@@ -39,16 +85,10 @@ const HELP = {
 `,
   de: `
 <h2>Was die App macht</h2>
-<p>DnD-Ambient-Control sorgt für Stimmung am Spieltisch. Die App steuert die Par-Lights Oloaxolx ZQ01248EU per WLAN und spielt eine passende Geräuschkulisse. Eine Szene verbindet beides: Ein Tipp, und ihr sitzt in der Taverne, im Dungeon oder im Bosskampf.</p>
+<p>DnD-Ambient-Control sorgt für Stimmung am Spieltisch. Die App steuert die Par-Lights Oloaxolx ZQ01248EU per WLAN oder USB-DMX-Kabel und spielt eine passende Geräuschkulisse. Eine Szene verbindet beides: Ein Tipp, und ihr sitzt in der Taverne, im Dungeon oder im Bosskampf.</p>
 
-<h2>Lampen in Betrieb nehmen</h2>
-<ol>
-  <li>Lampen laden und einschalten.</li>
-  <li>Eine Lampe wird der Master. In ihrem Menü mit den Auf- und Ab-Tasten <code>WIFI</code> wählen und bestätigen. Das Display zeigt dann <code>LED-xxx</code>.</li>
-  <li>Die übrigen Lampen in den Sync-/Slave-Modus stellen. Sie übernehmen per Funk-DMX alles, was der Master macht.</li>
-  <li>Den Rechner mit dem WLAN <code>LED-xxx</code> verbinden. Hängt er zusätzlich am Kabel, läuft das Internet weiter.</li>
-  <li>App starten. Oben stehen ein grüner Punkt und „verbunden“. Falls nicht, auf „Neu verbinden“ tippen.</li>
-</ol>
+${SETUP.de.wifi}
+${SETUP.de.dmx}
 
 <h2>Bedienung</h2>
 <ul>

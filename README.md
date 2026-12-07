@@ -31,8 +31,9 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 - 20 ready-made scenes (tavern, market square, temple, underdark, ship at sea, boss fight …), plus your own saved scenes
 - A synthesized soundscape per scene, with volume and mute
 - Mac app: link a Spotify playlist to any scene instead of the synthesized sound
-- Built-in help with a quick setup guide for the lamps (the ? at the top)
+- Built-in help (the ? at the top), plus the lamp settings for Wi-Fi or USB-DMX (the i next to the switch)
 - Connection status with a reconnect button when the lamp drops out
+- Wi-Fi or a USB-DMX cable into the master, switchable at the top left
 - UI in English and German, following the system language; switch at the top right
 
 ## The lamps
@@ -59,6 +60,17 @@ The app talks to **one** lamp, the master. The master relays everything to the o
 | Join the master's `LED-xxx` Wi-Fi with the Mac | Mac |
 
 If the Mac is also on Ethernet, internet keeps working.
+
+The app can also drive the master over a USB-DMX cable instead of Wi-Fi.
+
+| Step | Where |
+|---|---|
+| Connect an FTDI USB-DMX cable ("Open DMX") to the DMX input | Master |
+| Set address `A001` and mode `10CH` (`Chnd` in the menu) | Master |
+| Run the other lamps in sync/slave mode | Slaves |
+| Choose "USB-DMX" at the top left of the app | Mac |
+
+With `FAIL` set to `HOLd`, the lamps keep their light when the app quits.
 
 ## Mac app
 
@@ -92,7 +104,8 @@ Download from the [latest release](https://github.com/mgrundkoetter/DnD-Ambient-
 
 - It's the browser version packaged as a single file, so no Python install is needed.
 - A console window shows the live status. Closing it quits the app.
-- Your own scenes are stored in `%APPDATA%\DnD-Ambient-Control\scenes.json` (Windows) or `~/.local/share/DnD-Ambient-Control/scenes.json` (Linux).
+- Your own scenes are stored in `%APPDATA%\DnD-Ambient-Control\scenes.json` (Windows) or `~/.local/share/DnD-Ambient-Control/scenes.json` (Linux), the Wi-Fi/USB-DMX choice in `settings.json` next to it.
+- Linux: for USB-DMX, your user needs to be in the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again).
 - GitHub Actions builds both files on every push (`.github/workflows/build.yml`). A `v*` tag attaches them to its release.
 
 ## Browser version
@@ -105,7 +118,9 @@ caffeinate -i python3 server.py
 
 - It opens `http://localhost:8765` automatically and prints a live status in the terminal.
 - From an iPhone on the same lamp Wi-Fi, open `http://<Mac-IP>:8765`, e.g. `http://192.168.2.5:8765`.
-- Your own scenes are stored in `scenes.json` in the project folder.
+- Your own scenes are stored in `scenes.json` in the project folder, the Wi-Fi/USB-DMX choice in `settings.json`.
+- USB-DMX needs pyserial: `pip install pyserial`, inside a venv if your Python refuses global installs.
+- With USB-DMX, the Mac can stay on its normal network, and the iPhone reaches it there.
 - In the browser, thunder, heartbeat and portal surges sound at random instead of in sync with the light.
 
 ## Protocol
@@ -135,6 +150,20 @@ python3 probe.py white 100 40
 python3 probe.py effect 89
 ```
 
+### DMX
+
+Over USB-DMX the app streams 513-byte frames at 250 kBd, 8N2, about 40 per second, each after a break. In `10CH` mode at `A001`, the lamp reads these channels:
+
+| Channel | Function |
+|---|---|
+| 1 | Dimmer |
+| 2–7 | Red, green, blue, white, amber, UV |
+| 8 | Strobe (0–10 off) |
+| 9 | Built-in program (0–9 off) |
+| 10 | Program speed |
+
+The app sets channels 1–6 and draws the effects itself, so channels 7–10 stay at 0.
+
 ## Layout
 
 | Path | Contents |
@@ -142,12 +171,13 @@ python3 probe.py effect 89
 | `web/index.html` | UI, shared by the app and the browser version |
 | `web/i18n.js` | UI strings in English and German |
 | `web/sound.js` | Soundscapes (Web Audio, no audio files) |
-| `web/help.js` | Help page in English and German |
-| `macos/` | Swift app: window, lamp connection, scenes, ambiences |
+| `web/help.js` | Help page and lamp setup per connection, in English and German |
+| `macos/` | Swift app: window, Wi-Fi and USB-DMX link, scenes, ambiences |
 | `build-app.sh` | Builds `DnD-Ambient-Control.app`, icon included |
 | `.github/workflows/build.yml` | Builds the Windows and Linux versions |
 | `windows/AppIcon.ico` | Windows icon |
-| `server.py`, `lamp.py` | Python server for the browser version |
+| `server.py`, `lamp.py` | Python server for the browser, Windows and Linux versions, and its Wi-Fi link |
+| `dmx.py` | USB-DMX link for the Python server |
 | `probe.py` | Sends single commands to the lamp |
 
 The vendor manual ships with the lamp. It's left out of this repo for copyright reasons.
@@ -155,6 +185,7 @@ The vendor manual ships with the lamp. It's left out of this repo for copyright 
 ## Known limits
 
 - The master's IP is hard-coded in `lamp.py` and `macos/Sources/LampConnection.swift`.
-- The Wi-Fi protocol can't drive the UV LEDs.
+- The Wi-Fi protocol can't drive the UV LEDs. DMX could, but the app doesn't use it yet.
+- With USB-DMX, "connected" means the cable was found. DMX gets no answer from the lamp.
 - The slaves mirror the master, so all lamps always show the same light.
 - Only effects `0x89` and `0x95` are verified on hardware. The rest follow the known ELK-BLEDOM mapping.

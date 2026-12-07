@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         controller.onCue = { [weak webView] cue, value in
             webView?.evaluateJavaScript("window.lampEvent?.('\(cue)', \(value))")
         }
-        controller.lamp.onStatus = { [weak webView] connected in
+        controller.onStatus = { [weak webView] connected in
             webView?.evaluateJavaScript("window.lampEvent?.('status', \(connected))")
         }
 
@@ -74,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
         case ("POST", "/api/reconnect"):
             controller.lamp.reconnect()
+        case ("POST", "/api/link"):
+            controller.setLink(body["link"] as? String ?? "")
         case ("POST", "/api/scenes"):
             controller.addScene(named: body["name"] as? String ?? "", sound: body["sound"] as? String)
         case ("DELETE", _) where path.hasPrefix("/api/scenes/"):

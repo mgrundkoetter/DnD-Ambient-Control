@@ -16,6 +16,6 @@ COMMANDS = {
 }
 
 name, *args = sys.argv[1:]
-data = COMMANDS[name](*args)
-ok = lamp.Lamp().send(data)
-print("sent:" if ok else "FAILED:", data.hex(" "))
+command = COMMANDS[name](*args)
+ok = lamp.WiFiLink().send(command)
+print("sent:" if ok else "FAILED:", lamp.encode(command).hex(" "))

@@ -85,6 +85,7 @@ let countdownFinale: [Step] = [(255, 255, 255, 0.08), (255, 60, 0, 0.15), (255, 
 struct Snapshot: Encodable {
     let state: LampState
     let connected: Bool
+    let link: String
     let scenes: [Scene]
     let playlists: [String: String]
     let countdown: Double?  // seconds left
@@ -94,7 +95,9 @@ struct Snapshot: Encodable {
 
 /// Owns lamp state, scenes and their Spotify playlists. Runs on the main thread.
 final class Controller {
-    let lamp = LampConnection()
+    private(set) var lamp: LampLink
+    private(set) var link: String  // "wifi" or "dmx" (USB cable into the master)
+    var onStatus: ((Bool) -> Void)?  // connectivity of the current link
     var onCue: ((String, Int) -> Void)?  // light moments the sound follows: "flash" (count), "beat", "surge"
     private(set) var state = LampState()
     private var scenes: [Scene]
@@ -121,13 +124,38 @@ final class Controller {
         scenes = builtinScenes + own
         playlists = (try? Data(contentsOf: Self.playlistsFile))
             .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
-        lamp.connect()
+        link = UserDefaults.standard.string(forKey: "link") == "dmx" ? "dmx" : "wifi"
+        lamp = Self.makeLink(link)
+        startLink()
     }
 
     var snapshot: Snapshot {
         let left = countdown?.end.timeIntervalSinceNow ?? 0
-        return Snapshot(state: state, connected: lamp.connected, scenes: scenes, playlists: playlists,
+        return Snapshot(state: state, connected: lamp.connected, link: link, scenes: scenes, playlists: playlists,
                         countdown: left > 0 ? (left * 10).rounded() / 10 : nil)
+    }
+
+    // Link
+
+    func setLink(_ name: String) {
+        guard name != link, name == "wifi" || name == "dmx" else { return }
+        link = name
+        UserDefaults.standard.set(name, forKey: "link")
+        lamp.onStatus = nil
+        lamp.disconnect()
+        lamp = Self.makeLink(name)
+        startLink()
+    }
+
+    private static func makeLink(_ name: String) -> LampLink {
+        name == "dmx" ? DMXLink() : WiFiLink()
+    }
+
+    /// DMX streams levels from the first frame on, so a new link gets the whole state at once.
+    private func startLink() {
+        lamp.onStatus = { [weak self] in self?.onStatus?($0) }
+        lamp.connect()
+        if link == "dmx" { restore() }
     }
 
     // Scenes
@@ -179,44 +207,44 @@ final class Controller {
         if let name = req.moment, let steps = moments[name] { return playMoment(steps) }
         if let seconds = req.countdown { return startCountdown(seconds) }
 
-        var frames: [Data] = []
+        var commands: [LampCommand] = []
 
         if let on = req.on {
             fadeToken += 1
             state.on = on
             if !on { stopAmbience() }
-            frames.append(Frame.power(on))
+            commands.append(.power(on))
         }
         if let rgb = req.rgb, rgb.count == 3 {
             stopAmbience()
             state.kind = "color"
             state.rgb = rgb.map { clamp($0, 0, 255) }
-            frames.append(Frame.rgb(state.rgb[0], state.rgb[1], state.rgb[2]))
+            commands.append(.rgb(state.rgb[0], state.rgb[1], state.rgb[2]))
         }
         if let white = req.white, white.count == 2 {
             stopAmbience()
             state.kind = "white"
             state.white = white.map { clamp($0, 0, 100) }
-            frames.append(Frame.white(state.white[0], state.white[1]))
+            commands.append(.white(amber: state.white[0], cold: state.white[1]))
         }
         if let effect = req.effect {
             stopAmbience()
             state.kind = "effect"
             state.effect = clamp(effect, 0x87, 0x9C)
-            frames.append(Frame.effect(state.effect))
-            if req.speed == nil { frames.append(Frame.speed(state.speed)) }
+            commands.append(.effect(state.effect))
+            if req.speed == nil { commands.append(.speed(state.speed)) }
         }
         if let speed = req.speed {
             state.speed = clamp(speed, 0, 100)
-            if state.kind == "effect" { frames.append(Frame.speed(state.speed)) }
+            if state.kind == "effect" { commands.append(.speed(state.speed)) }
         }
         if let brightness = req.brightness {
             fadeToken += 1
             state.brightness = clamp(brightness, 0, 100)
-            frames.append(Frame.brightness(state.brightness))
+            commands.append(.brightness(state.brightness))
         }
 
-        if !frames.isEmpty { lamp.send(frames.reduce(Data(), +)) }
+        if !commands.isEmpty { lamp.send(commands) }
 
         if let name = req.ambience, ambiences.contains(name) {
             startAmbience(name)
@@ -232,7 +260,7 @@ final class Controller {
         target.brightness = nil
         let reveal = !state.on
         let land = {
-            if reveal { self.lamp.send(Frame.brightness(0)) }
+            if reveal { self.lamp.send(.brightness(0)) }
             self.apply(target)
             self.state.brightness = level
             self.ramp(from: 0, to: level, seconds: reveal ? 4 : 0.8)
@@ -244,7 +272,7 @@ final class Controller {
         fadeToken += 1
         let token = fadeToken, steps = max(1, Int(seconds / 0.05))
         func step(_ i: Int) {
-            lamp.send(Frame.brightness(start + (end - start) * i / steps))
+            lamp.send(.brightness(start + (end - start) * i / steps))
             guard i < steps else { done?(); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds / Double(steps)) { [weak self] in
                 if self?.fadeToken == token { step(i + 1) }
@@ -258,7 +286,7 @@ final class Controller {
     private func playMoment(_ steps: [Step]) {
         fadeToken += 1
         animationToken += 1
-        lamp.send(Frame.power(true) + Frame.brightness(100))
+        lamp.send(.power(true), .brightness(100))
         run(steps[...], animationToken) { self.restore() }
     }
 
@@ -274,7 +302,7 @@ final class Controller {
     }
 
     private func runCountdown() {
-        lamp.send(Frame.power(true) + Frame.brightness(100))
+        lamp.send(.power(true), .brightness(100))
         countdownTick(animationToken, phase: 0)
     }
 
@@ -285,28 +313,28 @@ final class Controller {
         guard left > 0 else { return run(countdownFinale[...], token) { self.restore() } }
         let p = 1 - left / end.timeIntervalSince(start)
         let k = (0.35 + 0.65 * p) * (0.6 + 0.4 * cos(2 * .pi * phase))
-        lamp.send(Frame.rgb(Int(255 * k), Int(110 * (1 - p) * k), 0))
+        lamp.send(.rgb(Int(255 * k), Int(110 * (1 - p) * k), 0))
         after(0.1, token) { self.countdownTick(token, phase: phase + 0.1 / (2 - 1.6 * p)) }
     }
 
     private func run(_ steps: ArraySlice<Step>, _ token: Int, then done: @escaping () -> Void) {
         guard let step = steps.first else { return done() }
-        lamp.send(Frame.rgb(step.r, step.g, step.b))
+        lamp.send(.rgb(step.r, step.g, step.b))
         after(step.hold, token) { self.run(steps.dropFirst(), token, then: done) }
     }
 
     /// Re-sends the current state and resumes a running countdown or ambience.
     private func restore() {
         animationToken += 1
-        guard state.on else { return lamp.send(Frame.power(false)) }
-        var frames = Frame.brightness(state.brightness)
+        guard state.on else { return lamp.send(.power(false)) }
+        var commands: [LampCommand] = [.brightness(state.brightness)]
         switch state.kind {
-        case "color": frames += Frame.rgb(state.rgb[0], state.rgb[1], state.rgb[2])
-        case "white": frames += Frame.white(state.white[0], state.white[1])
-        case "effect": frames += Frame.effect(state.effect) + Frame.speed(state.speed)
+        case "color": commands.append(.rgb(state.rgb[0], state.rgb[1], state.rgb[2]))
+        case "white": commands.append(.white(amber: state.white[0], cold: state.white[1]))
+        case "effect": commands += [.effect(state.effect), .speed(state.speed)]
         default: break
         }
-        lamp.send(frames)
+        lamp.send(commands)
         if let countdown, countdown.end > Date() {
             runCountdown()
         } else if state.kind == "ambience", let name = state.ambience {
@@ -349,14 +377,14 @@ final class Controller {
 
     private func flicker(_ token: Int, green: ClosedRange<Int>, intensity: ClosedRange<Double>, delay: ClosedRange<Double>) {
         let k = Double.random(in: intensity)
-        lamp.send(Frame.rgb(Int(255 * k), Int(Double(Int.random(in: green)) * k), 0))
+        lamp.send(.rgb(Int(255 * k), Int(Double(Int.random(in: green)) * k), 0))
         after(Double.random(in: delay) * pace, token) {
             self.flicker(token, green: green, intensity: intensity, delay: delay)
         }
     }
 
     private func lightning(_ token: Int) {
-        let night = Frame.rgb(8, 12, 55)
+        let night = LampCommand.rgb(8, 12, 55)
         lamp.send(night)
         after(Double.random(in: 3...12) * pace, token) {
             let flashes = Int.random(in: 1...3)
@@ -367,9 +395,9 @@ final class Controller {
 
     private func flash(_ token: Int, remaining: Int) {
         guard remaining > 0 else { return lightning(token) }
-        lamp.send(Frame.rgb(255, 255, 255))
+        lamp.send(.rgb(255, 255, 255))
         after(Double.random(in: 0.04...0.1), token) {
-            self.lamp.send(Frame.rgb(8, 12, 55))
+            self.lamp.send(.rgb(8, 12, 55))
             self.after(Double.random(in: 0.06...0.2), token) { self.flash(token, remaining: remaining - 1) }
         }
     }
@@ -385,11 +413,11 @@ final class Controller {
     private func portal(_ token: Int, phase: Double) {
         if Double.random(in: 0..<1) < 0.012 {
             onCue?("surge", 1)
-            lamp.send(Frame.rgb(220, 200, 255))
+            lamp.send(.rgb(220, 200, 255))
             return after(0.08, token) { self.portal(token, phase: phase) }
         }
         let k = (sin(phase) + 1) / 2
-        lamp.send(Frame.rgb(Int(150 * (1 - k)), Int(200 * k), 255))
+        lamp.send(.rgb(Int(150 * (1 - k)), Int(200 * k), 255))
         after(0.1, token) { self.portal(token, phase: phase + 0.1 / self.pace) }
     }
 }
