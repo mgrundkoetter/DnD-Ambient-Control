@@ -76,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             controller.lamp.reconnect()
         case ("POST", "/api/link"):
             controller.setLink(body["link"] as? String ?? "")
+        case ("POST", "/api/lamps"):
+            controller.setLampCount(body["count"] as? Int ?? 1)
         case ("POST", "/api/scenes"):
             controller.addScene(named: body["name"] as? String ?? "", sound: body["sound"] as? String)
         case ("DELETE", _) where path.hasPrefix("/api/scenes/"):

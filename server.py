@@ -93,12 +93,26 @@ MOMENTS = {
     "nat20":    [(255, 200, 40, .1), (255, 255, 255, .08), (255, 180, 0, .12), (255, 255, 200, .08), (255, 200, 40, .4), (255, 160, 0, .5)],
     "nat1":     [(80, 80, 120, .4), (50, 50, 90, .4), (30, 30, 60, .5), (10, 10, 30, .6)],
 }
+# Seconds each lamp starts after its neighbour, so the moment travels around the room
+MOMENT_WAVES = {"fireball": 0.12, "teleport": 0.07, "nat20": 0.08}
 MOMENT_NAMES = {"fireball": "Feuerball", "heal": "Heilung", "trap": "Falle", "teleport": "Teleport", "nat20": "Nat 20", "nat1": "Nat 1"}
 COUNTDOWN_FINALE = [(255, 255, 255, .08), (255, 60, 0, .15), (255, 0, 0, .1), (0, 0, 0, .06), (255, 0, 0, .1), (120, 0, 0, .4), (40, 0, 0, .5)]
 
 
 def clamp(value, lo, hi):
     return max(lo, min(hi, int(value)))
+
+
+def step_color(steps: list, t: float) -> tuple:
+    """Colour of (r, g, b, seconds) steps at time t; dark before they start, the last one after."""
+    if t < 0:
+        return (0, 0, 0)
+    end = 0.0
+    for r, g, b, hold in steps:
+        end += hold
+        if t < end:
+            return (r, g, b)
+    return tuple(steps[-1][:3])
 
 
 class StatusLog:
@@ -172,7 +186,9 @@ class Controller:
         self.fade = Runner()  # brightness ramps of scene transitions
         self.countdown: tuple[float, float] | None = None  # start and end on the monotonic clock
         self.scenes = self._load_scenes()
-        self.link = self._load_settings().get("link", "wifi")
+        settings = self._load_settings()
+        self.link = settings.get("link", "wifi")
+        self.lamps: list[int] = settings.get("lamps", [1])  # DMX start addresses, in order around the room
         self.lamp = self._make_link(self.link)
 
     # Link: Wi-Fi to the master, or a USB-DMX cable into it
@@ -189,7 +205,28 @@ class Controller:
         if not self.lamp.connect():
             log("USB-DMX-Adapter nicht gefunden" if self.link == "dmx" else "Lampe nicht erreichbar – ist der Rechner im LED-WLAN?")
         if self.link == "dmx":
+            self.lamp.send(lamp.layout(self.lamps))
             self._restore()
+
+    def set_lamp_count(self, count: int) -> None:
+        """Lamps at A001, A011, A021 … around the room. One lamp means the slaves mirror the master."""
+        with self.lock:
+            self.lamps = [1 + 10 * i for i in range(clamp(count, 1, 12))]
+            log(f"Lampen: {len(self.lamps)}")
+            self._save_settings()
+            self.lamp.send(lamp.layout(self.lamps))
+            self._restore()
+
+    def _lamp_count(self) -> int:
+        """Lamps the app lights one by one: over Wi-Fi only the master, which the slaves mirror."""
+        return len(self.lamps) if self.link == "dmx" else 1
+
+    def _paint(self, colors: list[tuple]) -> None:
+        """One (r, g, b) per lamp in layout order; a single colour lights them all."""
+        if all(c == colors[0] for c in colors):
+            self.lamp.send(lamp.rgb(*colors[0]))
+        else:
+            self.lamp.send(lamp.colors(colors))
 
     def set_link(self, name: str) -> None:
         with self.lock:
@@ -207,7 +244,7 @@ class Controller:
         return json.loads(SETTINGS_FILE.read_text(encoding="utf-8")) if SETTINGS_FILE.exists() else {}
 
     def _save_settings(self) -> None:
-        SETTINGS_FILE.write_text(json.dumps({"link": self.link}, indent=2), encoding="utf-8")
+        SETTINGS_FILE.write_text(json.dumps({"link": self.link, "lamps": self.lamps}, indent=2), encoding="utf-8")
 
     # Scenes
 
@@ -326,11 +363,11 @@ class Controller:
 
     def _play_moment(self, name: str) -> None:
         self.fade.cancel()
-        self.animation.start(self._run_moment, MOMENTS[name])
+        self.animation.start(self._run_moment, MOMENTS[name], MOMENT_WAVES.get(name, 0))
 
-    def _run_moment(self, stop: threading.Event, steps: list) -> None:
+    def _run_moment(self, stop: threading.Event, steps: list, wave: float) -> None:
         self.lamp.send(lamp.power(True), lamp.brightness(100))
-        if self._steps(stop, steps):
+        if self._steps(stop, steps, wave):
             self._hand_back(stop)
 
     def _start_countdown(self, seconds: int) -> None:
@@ -352,19 +389,30 @@ class Controller:
         while (left := end - time.monotonic()) > 0:
             p = 1 - left / (end - start)
             k = (0.35 + 0.65 * p) * (0.6 + 0.4 * math.cos(2 * math.pi * phase))
-            self.lamp.send(lamp.rgb(int(255 * k), int(110 * (1 - p) * k), 0))
+            self._paint([(int(255 * k), int(110 * (1 - p) * k), 0)])
             if stop.wait(0.1):
                 return
             phase += 0.1 / (2 - 1.6 * p)
         if self._steps(stop, COUNTDOWN_FINALE):
             self._hand_back(stop)
 
-    def _steps(self, stop: threading.Event, steps: list) -> bool:
-        """Plays (r, g, b, seconds) steps; False if stopped on the way."""
-        for r, g, b, hold in steps:
-            self.lamp.send(lamp.rgb(r, g, b))
-            if stop.wait(hold):
+    def _steps(self, stop: threading.Event, steps: list, wave: float = 0) -> bool:
+        """Plays (r, g, b, seconds) steps on every lamp; False if stopped on the way. With a wave, each lamp
+        starts `wave` seconds after its neighbour, from a random lamp in a random direction; lamps not yet
+        reached stay dark."""
+        n = self._lamp_count()
+        first, direction = random.randrange(n), random.choice((1, -1))
+        delays = [((i - first) * direction % n) * wave for i in range(n)]
+        length = sum(hold for *_, hold in steps) + max(delays)
+        start, shown = time.monotonic(), None
+        while (t := time.monotonic() - start) < length:
+            colors = [step_color(steps, t - d) for d in delays]
+            if colors != shown:
+                self._paint(colors)
+                shown = colors
+            if stop.wait(0.02):
                 return False
+        self._paint([step_color(steps, length) for _ in delays])
         return True
 
     def _hand_back(self, stop: threading.Event) -> None:
@@ -413,9 +461,10 @@ class Controller:
         return 2 ** ((50 - self.state["speed"]) / 50)
 
     def _flicker(self, stop: threading.Event, green: tuple, intensity: tuple, delay: tuple) -> None:
+        """Each lamp flickers on its own."""
         while not stop.is_set():
-            k = random.uniform(*intensity)
-            self.lamp.send(lamp.rgb(int(255 * k), int(random.randint(*green) * k), 0))
+            ks = [random.uniform(*intensity) for _ in range(self._lamp_count())]
+            self._paint([(int(255 * k), int(random.randint(*green) * k), 0) for k in ks])
             stop.wait(random.uniform(*delay) * self._pace())
 
     def _run_fire(self, stop: threading.Event) -> None:
@@ -425,14 +474,19 @@ class Controller:
         self._flicker(stop, green=(85, 120), intensity=(0.75, 1.0), delay=(0.12, 0.35))
 
     def _run_lightning(self, stop: threading.Event) -> None:
-        night = lamp.rgb(8, 12, 55)
-        self.lamp.send(night)
+        """Strikes at one lamp, lights its neighbours faintly, and may jump to a neighbour for the next flash."""
+        night = (8, 12, 55)
+        self._paint([night])
         while not stop.wait(random.uniform(3, 12) * self._pace()):
+            n = self._lamp_count()
+            strike = random.randrange(n)
             for _ in range(random.randint(1, 3)):
-                self.lamp.send(lamp.rgb(255, 255, 255))
+                distances = [min(abs(i - strike), n - abs(i - strike)) for i in range(n)]
+                self._paint([(255, 255, 255) if d == 0 else (95, 97, 110) if d == 1 else night for d in distances])
                 time.sleep(random.uniform(0.04, 0.1))
-                self.lamp.send(night)
+                self._paint([night])
                 time.sleep(random.uniform(0.06, 0.2))
+                strike = (strike + random.randint(-1, 1)) % n
 
     def _run_heartbeat(self, stop: threading.Event) -> None:
         """Lub-dub: a strong and a weaker red pulse, each fading in two steps, then a rest."""
@@ -441,22 +495,23 @@ class Controller:
             pass
 
     def _run_portal(self, stop: threading.Event) -> None:
-        """Swirls between violet and cyan, with a bright surge now and then."""
+        """Swirls between violet and cyan around the room, with a bright surge now and then."""
         phase = 0.0
         while not stop.is_set():
             if random.random() < 0.012:
-                self.lamp.send(lamp.rgb(220, 200, 255))
+                self._paint([(220, 200, 255)])
                 stop.wait(0.08)
                 continue
-            k = (math.sin(phase) + 1) / 2
-            self.lamp.send(lamp.rgb(int(150 * (1 - k)), int(200 * k), 255))
+            n = self._lamp_count()
+            ks = [(math.sin(phase + 2 * math.pi * i / n) + 1) / 2 for i in range(n)]
+            self._paint([(int(150 * (1 - k)), int(200 * k), 255) for k in ks])
             stop.wait(0.1)
             phase += 0.1 / self._pace()
 
     def snapshot(self) -> dict:
         left = self.countdown[1] - time.monotonic() if self.countdown else 0
         return {
-            "state": self.state, "connected": self.lamp.connected, "link": self.link,
+            "state": self.state, "connected": self.lamp.connected, "link": self.link, "lamps": self.lamps,
             "scenes": self.scenes, "countdown": round(left, 1) if left > 0 else None,
         }
 
@@ -506,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
             ctl.lamp.reconnect()
         elif self.path == "/api/link":
             ctl.set_link(str(self._body().get("link", "")))
+        elif self.path == "/api/lamps":
+            ctl.set_lamp_count(int(self._body().get("count", 1)))
         elif self.path == "/api/scenes":
             body = self._body()
             ctl.add_scene(str(body.get("name", "")), body.get("sound"))

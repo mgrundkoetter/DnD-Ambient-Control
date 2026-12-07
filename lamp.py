@@ -5,7 +5,12 @@ import threading
 
 HOST, PORT = "192.168.2.3", 5000
 
-# Commands: what the controller asks of the lamp, independent of how it gets there
+# Commands: what the controller asks of the lamps, independent of how it gets there
+
+
+def layout(addresses: list[int]) -> tuple:
+    """DMX start addresses, in order around the room."""
+    return ("layout", list(addresses))
 
 
 def power(on: bool) -> tuple:
@@ -14,6 +19,11 @@ def power(on: bool) -> tuple:
 
 def rgb(r: int, g: int, b: int) -> tuple:
     return ("rgb", r, g, b)
+
+
+def colors(per_lamp: list[tuple]) -> tuple:
+    """One (r, g, b) per lamp, in layout order."""
+    return ("colors", list(per_lamp))
 
 
 def white(amber: int, cold: int) -> tuple:
@@ -45,10 +55,13 @@ def frame(*payload: int) -> bytes:
 
 
 def encode(command: tuple) -> bytes:
+    """Wi-Fi reaches only the master, which the slaves mirror: per-lamp colours collapse to the first."""
     name, *args = command
     match name:
+        case "layout": return b""
         case "power": return frame(0x04, 0x01 if args[0] else 0x00)
         case "rgb": return frame(0x05, 0x03, *args, 0x01)
+        case "colors": return frame(0x05, 0x03, *args[0][0], 0x01) if args[0] else b""
         case "white": return frame(0x05, 0x02, *args)
         case "brightness": return frame(0x01, *args)
         case "effect": return frame(0x03, args[0], 0x03)

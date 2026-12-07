@@ -2,10 +2,12 @@ import Darwin
 import Foundation
 
 /// Wired DMX through an FTDI USB cable (Open DMX style) into the master lamp, set to A001 and 10CH.
-/// The master relays the signal to the slaves over its wireless DMX.
+/// The master relays the whole DMX signal over its wireless DMX, so each lamp at its own address
+/// can show its own light; slaves in sync mode mirror the master instead.
 ///
-/// DMX carries levels, not commands, so this link keeps the lamp's state and streams it about
-/// 40 times a second. The built-in programs are rendered here, on the colour channels.
+/// DMX carries levels, not commands, so this link keeps the lamps' state and streams it about
+/// 40 times a second. The built-in programs are rendered here, on the colour channels, and chase
+/// around the room when there are several lamps.
 final class DMXLink: LampLink {
     private let queue = DispatchQueue(label: "lamp.dmx")
     private var timer: DispatchSourceTimer?
@@ -14,9 +16,11 @@ final class DMXLink: LampLink {
 
     // Lamp state, touched only on `queue`
 
+    private var addresses = [1]
     private var on = true
     private var level = 100
     private var color = Channels()
+    private var colors: [Channels]?  // per lamp, overriding `color`
     private var effect: Int?
     private var effectStart = Date()
     private var speed = 50
@@ -64,14 +68,20 @@ final class DMXLink: LampLink {
 
     private func apply(_ command: LampCommand) {
         switch command {
+        case .layout(let value): addresses = value
         case .power(let value): on = value
         case .brightness(let value): level = value
         case .speed(let value): speed = value
         case .rgb(let r, let g, let b):
             color = Channels(r: r, g: g, b: b)
+            colors = nil
+            effect = nil
+        case .colors(let value):
+            colors = value.map { Channels(r: $0.r, g: $0.g, b: $0.b) }
             effect = nil
         case .white(let amber, let cold):
             color = Channels(white: cold * 255 / 100, amber: amber * 255 / 100)
+            colors = nil
             effect = nil
         case .effect(let code):
             effect = code
@@ -88,14 +98,19 @@ final class DMXLink: LampLink {
             open()
             guard fd >= 0 else { return }
         }
-        let c = effect.map { Effects.render($0, at: Date().timeIntervalSince(effectStart), speed: speed) } ?? color
+        let t = Date().timeIntervalSince(effectStart)
         let dimmer = on ? level * 255 / 100 : 0
 
-        // 10CH: dimmer, red, green, blue, white, amber, UV, strobe, program, speed
+        // 10CH per lamp: dimmer, red, green, blue, white, amber, UV, strobe, program, speed
 
         var frame = [UInt8](repeating: 0, count: 513)
-        for (i, value) in [dimmer, c.r, c.g, c.b, c.white, c.amber].enumerated() {
-            frame[1 + i] = UInt8(max(0, min(255, value)))
+        for (lamp, address) in addresses.enumerated() where (1...503).contains(address) {
+            let c = effect.map { Effects.render($0, at: t, speed: speed, lamp: lamp, of: addresses.count) }
+                ?? colors.flatMap { lamp < $0.count ? $0[lamp] : nil }
+                ?? color
+            for (i, value) in [dimmer, c.r, c.g, c.b, c.white, c.amber].enumerated() {
+                frame[address + i] = UInt8(max(0, min(255, value)))
+            }
         }
         if !write(frame) { close() }
     }
@@ -184,33 +199,38 @@ enum Effects {
         slow * pow(0.1, Double(speed) / 100)
     }
 
-    static func render(_ code: Int, at t: Double, speed: Int) -> Channels {
+    /// Lamp `lamp` of `count` runs ahead by its share of a cycle, so jumps, fades and pulses
+    /// chase around the room. Strobes stay in step.
+    static func render(_ code: Int, at t: Double, speed: Int, lamp: Int = 0, of count: Int = 1) -> Channels {
+        let share = Double(lamp) / Double(max(1, count))
         switch code {
-        case 0x87: jump([red, green, blue], t, period(1.2, speed))
-        case 0x88: jump(seven, t, period(1.2, speed))
-        case 0x89: fade([red, green, blue], t, period(3, speed))
-        case 0x8A: fade(seven, t, period(3, speed))
-        case 0x92: fade([red, green], t, period(3, speed))
-        case 0x93: fade([red, blue], t, period(3, speed))
-        case 0x94: fade([green, blue], t, period(3, speed))
-        case 0x8B...0x91: pulse(seven[code - 0x8B], t, period(3, speed))
-        case 0x95: strobe(seven, t, period(0.6, speed))
-        case 0x96...0x9C: strobe([seven[code - 0x96]], t, period(0.6, speed))
-        default: white
+        case 0x87: return jump([red, green, blue], t, period(1.2, speed), share)
+        case 0x88: return jump(seven, t, period(1.2, speed), share)
+        case 0x89: return fade([red, green, blue], t, period(3, speed), share)
+        case 0x8A: return fade(seven, t, period(3, speed), share)
+        case 0x92: return fade([red, green], t, period(3, speed), share)
+        case 0x93: return fade([red, blue], t, period(3, speed), share)
+        case 0x94: return fade([green, blue], t, period(3, speed), share)
+        case 0x8B...0x91: return pulse(seven[code - 0x8B], t, period(3, speed), share)
+        case 0x95: return strobe(seven, t, period(0.6, speed))
+        case 0x96...0x9C: return strobe([seven[code - 0x96]], t, period(0.6, speed))
+        default: return white
         }
     }
 
-    private static func jump(_ colors: [Channels], _ t: Double, _ step: Double) -> Channels {
-        colors[Int(t / step) % colors.count]
+    private static func jump(_ colors: [Channels], _ t: Double, _ step: Double, _ share: Double) -> Channels {
+        let t = t + share * Double(colors.count) * step
+        return colors[Int(t / step) % colors.count]
     }
 
-    private static func fade(_ colors: [Channels], _ t: Double, _ step: Double) -> Channels {
+    private static func fade(_ colors: [Channels], _ t: Double, _ step: Double, _ share: Double) -> Channels {
+        let t = t + share * Double(colors.count) * step
         let i = Int(t / step), f = t / step - Double(i)
         return .mix(colors[i % colors.count], colors[(i + 1) % colors.count], f)
     }
 
-    private static func pulse(_ color: Channels, _ t: Double, _ cycle: Double) -> Channels {
-        color * ((1 - cos(2 * .pi * t / cycle)) / 2)
+    private static func pulse(_ color: Channels, _ t: Double, _ cycle: Double, _ share: Double) -> Channels {
+        color * ((1 - cos(2 * .pi * (t / cycle + share))) / 2)
     }
 
     private static func strobe(_ colors: [Channels], _ t: Double, _ cycle: Double) -> Channels {

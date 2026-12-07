@@ -80,12 +80,16 @@ let moments: [String: [Step]] = [
     "nat20": [(255, 200, 40, 0.1), (255, 255, 255, 0.08), (255, 180, 0, 0.12), (255, 255, 200, 0.08), (255, 200, 40, 0.4), (255, 160, 0, 0.5)],
     "nat1": [(80, 80, 120, 0.4), (50, 50, 90, 0.4), (30, 30, 60, 0.5), (10, 10, 30, 0.6)],
 ]
+/// Seconds each lamp starts after its neighbour, so the moment travels around the room
+let momentWaves: [String: Double] = ["fireball": 0.12, "teleport": 0.07, "nat20": 0.08]
+
 let countdownFinale: [Step] = [(255, 255, 255, 0.08), (255, 60, 0, 0.15), (255, 0, 0, 0.1), (0, 0, 0, 0.06), (255, 0, 0, 0.1), (120, 0, 0, 0.4), (40, 0, 0, 0.5)]
 
 struct Snapshot: Encodable {
     let state: LampState
     let connected: Bool
     let link: String
+    let lamps: [Int]
     let scenes: [Scene]
     let playlists: [String: String]
     let countdown: Double?  // seconds left
@@ -97,6 +101,7 @@ struct Snapshot: Encodable {
 final class Controller {
     private(set) var lamp: LampLink
     private(set) var link: String  // "wifi" or "dmx" (USB cable into the master)
+    private(set) var lamps: [Int]  // DMX start addresses, in order around the room
     var onStatus: ((Bool) -> Void)?  // connectivity of the current link
     var onCue: ((String, Int) -> Void)?  // light moments the sound follows: "flash" (count), "beat", "surge"
     private(set) var state = LampState()
@@ -125,13 +130,14 @@ final class Controller {
         playlists = (try? Data(contentsOf: Self.playlistsFile))
             .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
         link = UserDefaults.standard.string(forKey: "link") == "dmx" ? "dmx" : "wifi"
+        lamps = UserDefaults.standard.array(forKey: "lamps") as? [Int] ?? [1]
         lamp = Self.makeLink(link)
         startLink()
     }
 
     var snapshot: Snapshot {
         let left = countdown?.end.timeIntervalSinceNow ?? 0
-        return Snapshot(state: state, connected: lamp.connected, link: link, scenes: scenes, playlists: playlists,
+        return Snapshot(state: state, connected: lamp.connected, link: link, lamps: lamps, scenes: scenes, playlists: playlists,
                         countdown: left > 0 ? (left * 10).rounded() / 10 : nil)
     }
 
@@ -147,6 +153,17 @@ final class Controller {
         startLink()
     }
 
+    /// Lamps at A001, A011, A021 … around the room. One lamp means the slaves mirror the master.
+    func setLampCount(_ count: Int) {
+        lamps = (0..<clamp(count, 1, 12)).map { 1 + 10 * $0 }
+        UserDefaults.standard.set(lamps, forKey: "lamps")
+        lamp.send(.layout(lamps))
+        restore()
+    }
+
+    /// Lamps the app lights one by one: over Wi-Fi only the master, which the slaves mirror.
+    private var lampCount: Int { link == "dmx" ? lamps.count : 1 }
+
     private static func makeLink(_ name: String) -> LampLink {
         name == "dmx" ? DMXLink() : WiFiLink()
     }
@@ -155,7 +172,10 @@ final class Controller {
     private func startLink() {
         lamp.onStatus = { [weak self] in self?.onStatus?($0) }
         lamp.connect()
-        if link == "dmx" { restore() }
+        if link == "dmx" {
+            lamp.send(.layout(lamps))
+            restore()
+        }
     }
 
     // Scenes
@@ -204,7 +224,7 @@ final class Controller {
             cmd.on = true
             return req.fade == true ? fadeIn(cmd) : apply(cmd)
         }
-        if let name = req.moment, let steps = moments[name] { return playMoment(steps) }
+        if let name = req.moment, let steps = moments[name] { return playMoment(steps, wave: momentWaves[name] ?? 0) }
         if let seconds = req.countdown { return startCountdown(seconds) }
 
         var commands: [LampCommand] = []
@@ -283,11 +303,11 @@ final class Controller {
 
     // MARK: Moments and the countdown borrow the light, then hand it back to the scene
 
-    private func playMoment(_ steps: [Step]) {
+    private func playMoment(_ steps: [Step], wave: Double) {
         fadeToken += 1
         animationToken += 1
         lamp.send(.power(true), .brightness(100))
-        run(steps[...], animationToken) { self.restore() }
+        run(steps, wave: wave, animationToken) { self.restore() }
     }
 
     private func startCountdown(_ seconds: Int) {
@@ -310,18 +330,48 @@ final class Controller {
     private func countdownTick(_ token: Int, phase: Double) {
         guard let (start, end) = countdown else { return }
         let left = end.timeIntervalSinceNow
-        guard left > 0 else { return run(countdownFinale[...], token) { self.restore() } }
+        guard left > 0 else { return run(countdownFinale, token) { self.restore() } }
         let p = 1 - left / end.timeIntervalSince(start)
         let k = (0.35 + 0.65 * p) * (0.6 + 0.4 * cos(2 * .pi * phase))
-        lamp.send(.rgb(Int(255 * k), Int(110 * (1 - p) * k), 0))
+        paint(Int(255 * k), Int(110 * (1 - p) * k), 0)
         after(0.1, token) { self.countdownTick(token, phase: phase + 0.1 / (2 - 1.6 * p)) }
     }
 
-    private func run(_ steps: ArraySlice<Step>, _ token: Int, then done: @escaping () -> Void) {
-        guard let step = steps.first else { return done() }
-        lamp.send(.rgb(step.r, step.g, step.b))
-        after(step.hold, token) { self.run(steps.dropFirst(), token, then: done) }
+    /// Plays (r, g, b, seconds) steps on every lamp. With a wave, each lamp starts `wave` seconds after
+    /// its neighbour, from a random lamp in a random direction; lamps not yet reached stay dark.
+    private func run(_ steps: [Step], wave: Double = 0, _ token: Int, then done: @escaping () -> Void) {
+        let count = lampCount, first = Int.random(in: 0..<count), direction = Bool.random() ? 1 : -1
+        let delays = (0..<count).map { Double((((($0 - first) * direction) % count) + count) % count) * wave }
+        let length = steps.reduce(0) { $0 + $1.hold } + (delays.max() ?? 0)
+        let start = Date()
+        var shown: [Color] = []
+        func tick() {
+            let t = Date().timeIntervalSince(start)
+            let colors = delays.map { Self.color(of: steps, at: t - $0) }
+            if colors != shown {
+                paint(colors)
+                shown = colors
+            }
+            if t >= length { return done() }
+            after(0.02, token, tick)
+        }
+        tick()
     }
+
+    private static func color(of steps: [Step], at t: Double) -> Color {
+        guard t >= 0, let last = steps.last else { return Color() }
+        var end = 0.0
+        let step = steps.first { end += $0.hold; return t < end } ?? last
+        return Color(r: step.r, g: step.g, b: step.b)
+    }
+
+    /// One colour per lamp in layout order; a single colour lights them all.
+    private func paint(_ colors: [Color]) {
+        guard let first = colors.first else { return }
+        lamp.send(colors.allSatisfy { $0 == first } ? .rgb(first.r, first.g, first.b) : .colors(colors))
+    }
+
+    private func paint(_ r: Int, _ g: Int, _ b: Int) { paint([Color(r: r, g: g, b: b)]) }
 
     /// Re-sends the current state and resumes a running countdown or ambience.
     private func restore() {
@@ -375,30 +425,40 @@ final class Controller {
         }
     }
 
+    /// Each lamp flickers on its own.
     private func flicker(_ token: Int, green: ClosedRange<Int>, intensity: ClosedRange<Double>, delay: ClosedRange<Double>) {
-        let k = Double.random(in: intensity)
-        lamp.send(.rgb(Int(255 * k), Int(Double(Int.random(in: green)) * k), 0))
+        paint((0..<lampCount).map { _ in
+            let k = Double.random(in: intensity)
+            return Color(r: Int(255 * k), g: Int(Double(Int.random(in: green)) * k))
+        })
         after(Double.random(in: delay) * pace, token) {
             self.flicker(token, green: green, intensity: intensity, delay: delay)
         }
     }
 
+    private static let night = Color(r: 8, g: 12, b: 55)
+
     private func lightning(_ token: Int) {
-        let night = LampCommand.rgb(8, 12, 55)
-        lamp.send(night)
+        paint([Self.night])
         after(Double.random(in: 3...12) * pace, token) {
             let flashes = Int.random(in: 1...3)
             self.onCue?("flash", flashes)
-            self.flash(token, remaining: flashes)
+            self.flash(token, remaining: flashes, at: Int.random(in: 0..<self.lampCount))
         }
     }
 
-    private func flash(_ token: Int, remaining: Int) {
+    /// Strikes at one lamp, lights its neighbours faintly, and may jump to a neighbour for the next flash.
+    private func flash(_ token: Int, remaining: Int, at strike: Int) {
         guard remaining > 0 else { return lightning(token) }
-        lamp.send(.rgb(255, 255, 255))
+        let count = lampCount
+        paint((0..<count).map { i in
+            let distance = min(abs(i - strike), count - abs(i - strike))
+            return distance == 0 ? Color(r: 255, g: 255, b: 255) : distance == 1 ? Color(r: 95, g: 97, b: 110) : Self.night
+        })
         after(Double.random(in: 0.04...0.1), token) {
-            self.lamp.send(.rgb(8, 12, 55))
-            self.after(Double.random(in: 0.06...0.2), token) { self.flash(token, remaining: remaining - 1) }
+            self.paint([Self.night])
+            let next = ((strike + Int.random(in: -1...1)) % count + count) % count
+            self.after(Double.random(in: 0.06...0.2), token) { self.flash(token, remaining: remaining - 1, at: next) }
         }
     }
 
@@ -406,18 +466,21 @@ final class Controller {
     private func heartbeat(_ token: Int) {
         onCue?("beat", 1)
         let steps: [Step] = [255, 150].flatMap { peak in [(peak, 0, 0, 0.07), (peak * 2 / 5, 0, 0, 0.07), (40, 0, 0, 0.12)] }
-        run(steps[...], token) { self.after(0.6 * self.pace, token) { self.heartbeat(token) } }
+        run(steps, token) { self.after(0.6 * self.pace, token) { self.heartbeat(token) } }
     }
 
-    /// Swirls between violet and cyan, with a bright surge now and then.
+    /// Swirls between violet and cyan around the room, with a bright surge now and then.
     private func portal(_ token: Int, phase: Double) {
         if Double.random(in: 0..<1) < 0.012 {
             onCue?("surge", 1)
-            lamp.send(.rgb(220, 200, 255))
+            paint(220, 200, 255)
             return after(0.08, token) { self.portal(token, phase: phase) }
         }
-        let k = (sin(phase) + 1) / 2
-        lamp.send(.rgb(Int(150 * (1 - k)), Int(200 * k), 255))
+        let count = lampCount
+        paint((0..<count).map { i in
+            let k = (sin(phase + 2 * .pi * Double(i) / Double(count)) + 1) / 2
+            return Color(r: Int(150 * (1 - k)), g: Int(200 * k), b: 255)
+        })
         after(0.1, token) { self.portal(token, phase: phase + 0.1 / self.pace) }
     }
 }

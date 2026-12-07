@@ -1,10 +1,16 @@
 import Foundation
 import Network
 
-/// What the controller asks of the lamp, independent of how it gets there.
+struct Color: Equatable {
+    var r = 0, g = 0, b = 0
+}
+
+/// What the controller asks of the lamps, independent of how it gets there.
 enum LampCommand {
+    case layout([Int])  // DMX start addresses, in order around the room
     case power(Bool)
     case rgb(Int, Int, Int)
+    case colors([Color])  // one per lamp, in layout order
     case white(amber: Int, cold: Int)  // each 0–100
     case brightness(Int)  // 0–100
     case effect(Int)  // built-in program 0x87–0x9c
@@ -32,10 +38,13 @@ enum Frame {
         return Data([0x7E, 0xFF] + body + [0xEF])
     }
 
+    /// Wi-Fi reaches only the master, which the slaves mirror: per-lamp colours collapse to the first.
     static func encode(_ command: LampCommand) -> Data {
         switch command {
+        case .layout: Data()
         case .power(let on): make(0x04, on ? 0x01 : 0x00)
         case .rgb(let r, let g, let b): make(0x05, 0x03, r, g, b, 0x01)
+        case .colors(let colors): colors.first.map { make(0x05, 0x03, $0.r, $0.g, $0.b, 0x01) } ?? Data()
         case .white(let amber, let cold): make(0x05, 0x02, amber, cold)
         case .brightness(let level): make(0x01, level)
         case .effect(let code): make(0x03, code, 0x03)

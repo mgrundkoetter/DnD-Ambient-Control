@@ -307,23 +307,55 @@ const Sound = (() => {
     }
   }
 
+  /** The bright tear over a thunder crack, kept off the saturated low bus so it stays sharp. */
+  function rip(s, t, level) {
+    burst(s, { type: "highpass", freq: 1200, level, dur: rand(0.25, 0.4), pan: rand(-0.3, 0.3), t });
+    for (let k = 0, n = Math.floor(rand(5, 9)); k < n; k++) {
+      burst(s, { freq: rand(2500, 6000), level: level * rand(0.4, 0.9), dur: rand(0.01, 0.03), t: t + rand(0.02, 0.4) });
+    }
+  }
+
   function boom(s, t) {
     const dest = lowBus(s);
     burst(s, { color: "brown", type: "lowpass", freq: 130, level: 1.4, dur: rand(1.2, 2), t, dest });
     tone(s, { freq: 70, to: 30, level: 0.6, attack: 0.02, dur: 1.4, t, dest });
   }
 
+  /** Thunder: a crack per flash, a deep boom with a late echo, and rumble that rolls across the room. */
   function thunderIn(s, flashes) {
-    const dest = lowBus(s);
-    let t = ctx.currentTime + 0.02;
+    const dest = lowBus(s), now = ctx.currentTime;
+    let t = now + 0.02;
     for (let i = 0; i < flashes; i++) {
-      crack(s, t, i === 0 ? 0.9 : 0.6);
+      crack(s, t, i === 0 ? 1.5 : 1);
+      rip(s, t, i === 0 ? 0.8 : 0.5);
       t += rand(0.15, 0.35);
     }
-    boom(s, ctx.currentTime + 0.06);
-    rumble(s, 1.0, rand(6, 9), { freq: 110, delay: 0.2, dest });
-    rumble(s, 0.7, rand(5, 8), { freq: 220, delay: rand(0.4, 0.8), dest });
-    rumble(s, 0.35, rand(4, 6), { freq: 400, delay: rand(0.8, 1.5), dest });
+    burst(s, { color: "brown", type: "lowpass", freq: 150, level: 2.2, dur: rand(2, 3), t: now + 0.06, dest });
+    tone(s, { freq: 60, to: 26, level: 1, attack: 0.02, dur: 2.2, t: now + 0.06, dest });
+    burst(s, { color: "brown", type: "lowpass", freq: 110, level: 1.1, dur: rand(1.5, 2.5), t: now + rand(0.7, 1.3), dest });
+    const side = Math.random() < 0.5 ? -1 : 1;
+    rumble(s, 1.3, rand(8, 12), { freq: 110, delay: 0.2, dest });
+    rumble(s, 0.9, rand(6, 9), { freq: 220, delay: rand(0.4, 0.8), dest: rolling(s, side, 8) });
+    rumble(s, 0.45, rand(5, 7), { freq: 420, delay: rand(0.8, 1.5), dest: rolling(s, -side, 7) });
+    duck(s, 0.3, 3);
+  }
+
+  /** A stereo position that drifts from one side across to the other. */
+  function rolling(s, from, seconds) {
+    const p = out(s, 0.8 * from), t = ctx.currentTime;
+    p.pan.setValueAtTime(0.8 * from, t);
+    p.pan.linearRampToValueAtTime(-0.6 * from, t + seconds);
+    return p;
+  }
+
+  /** Pulls the soundscape's beds down under a loud sound, then lets them back in. */
+  function duck(s, depth, seconds) {
+    const t = ctx.currentTime;
+    for (const [param, level] of s.beds ?? []) {
+      param.cancelScheduledValues(t);
+      param.setTargetAtTime(level * depth, t, 0.05);
+      param.setTargetAtTime(level, t + seconds, 0.8);
+    }
   }
 
   /** Lub-dub, timed like the lamp's heartbeat. */
@@ -515,9 +547,10 @@ const Sound = (() => {
     },
     gewitter(s) {
       s.wet.gain.value = 0.45;
-      bed(s, "pink", { type: "highpass", freq: 700 }, 0.28);
+      const rain = bed(s, "pink", { type: "highpass", freq: 700 }, 0.28);
       const wind = bed(s, "pink", { type: "bandpass", freq: 400 }, 0.09);
       lfo(s, wind.gain.gain, 0.08, 0.06);
+      s.beds = [[rain.gain.gain, 0.28], [wind.gain.gain, 0.09]];
       s.cues = { flash: n => thunderIn(s, n) };
       if (!cued) every(s, 8000, 20000, () => thunderIn(s, Math.ceil(rand(0, 3))));
     },

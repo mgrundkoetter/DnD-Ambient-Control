@@ -34,6 +34,7 @@ https://github.com/user-attachments/assets/2c73eba4-e9e0-4a38-b701-2d5a6a7be330
 - Built-in help (the ? at the top), plus the lamp settings for Wi-Fi or USB-DMX (the i next to the switch)
 - Connection status with a reconnect button when the lamp drops out
 - Wi-Fi or a USB-DMX cable into the master, switchable at the top left
+- USB-DMX: each lamp at its own address, so lightning strikes in one corner, fireballs fly around the room and the effects chase from lamp to lamp
 - UI in English and German, following the system language; switch at the top right
 
 ## The lamps
@@ -71,6 +72,8 @@ The app can also drive the master over a USB-DMX cable instead of Wi-Fi.
 | Choose "USB-DMX" at the top left of the app | Mac |
 
 With `FAIL` set to `HOLd`, the lamps keep their light when the app quits.
+
+To light each lamp on its own, set the number of lamps with − and + next to the switch. The app then lists the addresses (`A001`, `A011`, `A021` …). Set the lamps to them clockwise around the room, each in `10CH` instead of sync mode. The master relays the whole DMX signal over its wireless DMX, so no extra transmitter is needed.
 
 ## Mac app
 
@@ -152,17 +155,17 @@ python3 probe.py effect 89
 
 ### DMX
 
-Over USB-DMX the app streams 513-byte frames at 250 kBd, 8N2, about 40 per second, each after a break. In `10CH` mode at `A001`, the lamp reads these channels:
+Over USB-DMX the app streams 513-byte frames at 250 kBd, 8N2, about 40 per second, each after a break. Each lamp takes 10 channels from its start address (`A001`, `A011` …). In `10CH` mode it reads:
 
 | Channel | Function |
 |---|---|
-| 1 | Dimmer |
-| 2–7 | Red, green, blue, white, amber, UV |
-| 8 | Strobe (0–10 off) |
-| 9 | Built-in program (0–9 off) |
-| 10 | Program speed |
+| +0 | Dimmer |
+| +1 – +6 | Red, green, blue, white, amber, UV |
+| +7 | Strobe (0–10 off) |
+| +8 | Built-in program (0–9 off) |
+| +9 | Program speed |
 
-The app sets channels 1–6 and draws the effects itself, so channels 7–10 stay at 0.
+The app sets the first six channels of each lamp and draws the effects itself, so the other four stay at 0.
 
 ## Layout
 
@@ -187,5 +190,5 @@ The vendor manual ships with the lamp. It's left out of this repo for copyright 
 - The master's IP is hard-coded in `lamp.py` and `macos/Sources/LampConnection.swift`.
 - The Wi-Fi protocol can't drive the UV LEDs. DMX could, but the app doesn't use it yet.
 - With USB-DMX, "connected" means the cable was found. DMX gets no answer from the lamp.
-- The slaves mirror the master, so all lamps always show the same light.
+- Over Wi-Fi, the slaves mirror the master, so all lamps show the same light. Per-lamp light needs USB-DMX.
 - Only effects `0x89` and `0x95` are verified on hardware. The rest follow the known ELK-BLEDOM mapping.
