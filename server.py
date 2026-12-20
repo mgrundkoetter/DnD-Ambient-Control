@@ -99,6 +99,7 @@ MOMENTS = {
     "poisonspray":   [(60, 255, 0, .1), (120, 255, 20, .15), (80, 200, 0, .3), (50, 160, 10, .4), (30, 100, 0, .5), (10, 40, 0, .5)],
     "acidsplash":    [(200, 255, 0, .08), (160, 220, 0, .12), (220, 255, 40, .06), (120, 180, 0, .3), (60, 90, 0, .4), (20, 30, 0, .4)],
     "coneofcold":    [(200, 240, 255, .08), (120, 200, 255, .15), (60, 160, 255, .3), (40, 120, 220, .4), (20, 70, 140, .5), (10, 30, 60, .5)],
+    "tidalwave":     [(0, 20, 60, .3), (0, 50, 130, .3), (20, 110, 200, .2), (200, 255, 255, .08), (120, 230, 255, .12), (30, 140, 160, .3), (10, 80, 100, .4), (0, 30, 40, .5)],
     "thunderwave":   [(255, 255, 255, .06), (150, 170, 255, .1), (60, 70, 180, .2), (30, 30, 100, .3), (10, 10, 40, .4)],
     "magicmissile":  [(120, 80, 255, .08), (10, 0, 30, .1)] * 3 + [(60, 30, 160, .3), (15, 5, 40, .3)],
     "guidingbolt":   [(255, 250, 220, .08), (255, 255, 255, .1), (255, 220, 120, .3), (255, 200, 80, .4), (120, 90, 30, .4), (40, 30, 10, .4)],
@@ -107,12 +108,12 @@ MOMENTS = {
 # Seconds each lamp starts after its neighbour, so the moment travels around the room
 MOMENT_WAVES = {
     "fireball": 0.12, "teleport": 0.07, "nat20": 0.08,
-    "lightningbolt": 0.05, "coneofcold": 0.1, "thunderwave": 0.06, "magicmissile": 0.1,
+    "lightningbolt": 0.05, "coneofcold": 0.1, "thunderwave": 0.06, "magicmissile": 0.1, "tidalwave": 0.15,
 }
 MOMENT_NAMES = {
     "fireball": "Feuerball", "heal": "Heilung", "trap": "Falle", "teleport": "Teleport", "nat20": "Nat 20", "nat1": "Nat 1",
     "lightningbolt": "Blitz", "witchbolt": "Hexenblitz", "poisonspray": "Giftspritzer", "acidsplash": "Säurespritzer",
-    "coneofcold": "Kältekegel", "thunderwave": "Donnerwoge", "magicmissile": "Magisches Geschoss",
+    "coneofcold": "Kältekegel", "tidalwave": "Flutwelle", "thunderwave": "Donnerwoge", "magicmissile": "Magisches Geschoss",
     "guidingbolt": "Lenkendes Geschoss", "chilltouch": "Kalte Hand",
 }
 COUNTDOWN_FINALE = [(255, 255, 255, .08), (255, 60, 0, .15), (255, 0, 0, .1), (0, 0, 0, .06), (255, 0, 0, .1), (120, 0, 0, .4), (40, 0, 0, .5)]

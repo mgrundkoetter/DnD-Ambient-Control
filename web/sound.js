@@ -627,6 +627,13 @@ const Sound = (() => {
       tone(s, { freq: 223, to: 190, type: "square", level: 0.015, attack: 0.05, dur: 2.2, t });
       for (let i = 0; i < 45; i++) crackle(s, 0.25, t + rand(0, 2.3));
     },
+    tidalwave(s) {
+      const t = ctx.currentTime, crash = t + 0.8, dest = lowBus(s);
+      whoosh(s, 150, 900, 0.9, 0.35);
+      burst(s, { color: "brown", type: "lowpass", freq: 400, level: 1.3, dur: 1.4, t: crash, dest });
+      tone(s, { freq: 80, to: 40, level: 0.4, attack: 0.02, dur: 1, t: crash, dest });
+      burst(s, { color: "pink", type: "highpass", freq: 1800, level: 0.3, dur: 2, t: crash + 0.05, dest: rolling(s, Math.random() < 0.5 ? -1 : 1, 2.5) });
+    },
     poisonspray(s) {
       const t = ctx.currentTime;
       burst(s, { type: "highpass", freq: 2500, level: 0.35, dur: 0.9, pan: 0, t });
