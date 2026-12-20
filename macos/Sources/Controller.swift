@@ -91,11 +91,23 @@ let moments: [String: [Step]] = [
     "magicmissile": Array(repeating: [(120, 80, 255, 0.08), (10, 0, 30, 0.1)] as [Step], count: 3).flatMap { $0 } + [(60, 30, 160, 0.3), (15, 5, 40, 0.3)],
     "guidingbolt": [(255, 250, 220, 0.08), (255, 255, 255, 0.1), (255, 220, 120, 0.3), (255, 200, 80, 0.4), (120, 90, 30, 0.4), (40, 30, 10, 0.4)],
     "chilltouch": [(80, 140, 110, 0.15), (140, 200, 170, 0.2), (60, 110, 90, 0.3), (30, 60, 50, 0.4), (10, 20, 20, 0.5)],
+    "chainlightning": [(230, 240, 255, 0.05), (0, 0, 0, 0.03), (255, 255, 255, 0.05), (60, 80, 200, 0.1), (10, 15, 60, 0.3)],
+    "icestorm": Array(repeating: [(220, 240, 255, 0.04), (20, 40, 80, 0.09), (200, 230, 255, 0.03), (30, 60, 110, 0.13), (240, 250, 255, 0.04), (20, 40, 90, 0.07)] as [Step], count: 4).flatMap { $0 }
+        + [(30, 70, 130, 0.4), (10, 25, 50, 0.5)],
+    "earthquake": Array(repeating: [(140, 70, 20, 0.08), (60, 25, 5, 0.06), (180, 90, 30, 0.07), (40, 15, 0, 0.09)] as [Step], count: 8).flatMap { $0 } + [(80, 40, 10, 0.5), (25, 10, 0, 0.6)],
+    "viciousmockery": [(255, 0, 180, 0.1), (60, 0, 50, 0.08), (255, 40, 200, 0.1), (40, 0, 40, 0.08), (200, 0, 255, 0.15), (80, 0, 90, 0.3), (20, 0, 25, 0.4)],
 ]
-/// Seconds each lamp starts after its neighbour, so the moment travels around the room
-let momentWaves: [String: Double] = [
-    "fireball": 0.12, "teleport": 0.07, "nat20": 0.08,
-    "lightningbolt": 0.05, "coneofcold": 0.1, "thunderwave": 0.06, "magicmissile": 0.1, "tidalwave": 0.15,
+/// How a moment travels between lamps, with seconds per step: a wave goes round the room from lamp to lamp,
+/// a chain jumps between them in random order, a scatter starts each lamp at a random moment within the time
+enum Travel {
+    case wave(Double), chain(Double), scatter(Double)
+}
+
+let momentTravel: [String: Travel] = [
+    "fireball": .wave(0.12), "teleport": .wave(0.07), "nat20": .wave(0.08),
+    "lightningbolt": .wave(0.05), "coneofcold": .wave(0.1), "thunderwave": .wave(0.06),
+    "magicmissile": .wave(0.1), "tidalwave": .wave(0.15),
+    "chainlightning": .chain(0.14), "icestorm": .scatter(0.4), "earthquake": .scatter(0.15),
 ]
 
 let countdownFinale: [Step] = [(255, 255, 255, 0.08), (255, 60, 0, 0.15), (255, 0, 0, 0.1), (0, 0, 0, 0.06), (255, 0, 0, 0.1), (120, 0, 0, 0.4), (40, 0, 0, 0.5)]
@@ -239,7 +251,7 @@ final class Controller {
             cmd.on = true
             return req.fade == true ? fadeIn(cmd) : apply(cmd)
         }
-        if let name = req.moment, let steps = moments[name] { return playMoment(steps, wave: momentWaves[name] ?? 0) }
+        if let name = req.moment, let steps = moments[name] { return playMoment(steps, travel: momentTravel[name]) }
         if let seconds = req.countdown { return startCountdown(seconds) }
 
         var commands: [LampCommand] = []
@@ -318,11 +330,11 @@ final class Controller {
 
     // MARK: Moments and the countdown borrow the light, then hand it back to the scene
 
-    private func playMoment(_ steps: [Step], wave: Double) {
+    private func playMoment(_ steps: [Step], travel: Travel?) {
         fadeToken += 1
         animationToken += 1
         lamp.send(.power(true), .brightness(100))
-        run(steps, wave: wave, animationToken) { self.restore() }
+        run(steps, travel: travel, animationToken) { self.restore() }
     }
 
     private func startCountdown(_ seconds: Int) {
@@ -352,11 +364,10 @@ final class Controller {
         after(0.1, token) { self.countdownTick(token, phase: phase + 0.1 / (2 - 1.6 * p)) }
     }
 
-    /// Plays (r, g, b, seconds) steps on every lamp. With a wave, each lamp starts `wave` seconds after
-    /// its neighbour, from a random lamp in a random direction; lamps not yet reached stay dark.
-    private func run(_ steps: [Step], wave: Double = 0, _ token: Int, then done: @escaping () -> Void) {
-        let count = lampCount, first = Int.random(in: 0..<count), direction = Bool.random() ? 1 : -1
-        let delays = (0..<count).map { Double((((($0 - first) * direction) % count) + count) % count) * wave }
+    /// Plays (r, g, b, seconds) steps on every lamp, all at once or travelling as in `momentTravel`;
+    /// lamps not yet reached stay dark.
+    private func run(_ steps: [Step], travel: Travel? = nil, _ token: Int, then done: @escaping () -> Void) {
+        let delays = delays(for: travel)
         let length = steps.reduce(0) { $0 + $1.hold } + (delays.max() ?? 0)
         let start = Date()
         var shown: [Color] = []
@@ -371,6 +382,22 @@ final class Controller {
             after(0.02, token, tick)
         }
         tick()
+    }
+
+    /// Seconds each lamp starts late. A wave starts at a random lamp and goes round in a random direction.
+    private func delays(for travel: Travel?) -> [Double] {
+        let count = lampCount
+        switch travel {
+        case nil:
+            return Array(repeating: 0, count: count)
+        case .scatter(let spread):
+            return (0..<count).map { _ in Double.random(in: 0...spread) }
+        case .chain(let gap):
+            return (0..<count).shuffled().map { Double($0) * gap }
+        case .wave(let gap):
+            let first = Int.random(in: 0..<count), direction = Bool.random() ? 1 : -1
+            return (0..<count).map { Double((((($0 - first) * direction) % count) + count) % count) * gap }
+        }
     }
 
     private static func color(of steps: [Step], at t: Double) -> Color {

@@ -620,6 +620,15 @@ const Sound = (() => {
       boom(s, t + 0.05);
       rumble(s, 0.8, 3, { freq: 160, delay: 0.2, dest: lowBus(s) });
     },
+    chainlightning(s) {
+      const t = ctx.currentTime + 0.02;
+      for (let i = 0; i < 4; i++) {
+        crack(s, t + i * 0.14, i === 0 ? 1.4 : 1);
+        rip(s, t + i * 0.14, 0.5);
+      }
+      boom(s, t + 0.05);
+      rumble(s, 0.7, 2.5, { freq: 180, delay: 0.5, dest: lowBus(s) });
+    },
     witchbolt(s) {
       const t = ctx.currentTime;
       rip(s, t, 0.5);
@@ -627,12 +636,25 @@ const Sound = (() => {
       tone(s, { freq: 223, to: 190, type: "square", level: 0.015, attack: 0.05, dur: 2.2, t });
       for (let i = 0; i < 45; i++) crackle(s, 0.25, t + rand(0, 2.3));
     },
+    icestorm(s) {
+      const t = ctx.currentTime;
+      whoosh(s, 3000, 1200, 2.6, 0.12);
+      for (let i = 0; i < 140; i++) burst(s, { type: "bandpass", freq: rand(2000, 5000), level: rand(0.05, 0.2), dur: rand(0.005, 0.02), t: t + rand(0, 2.5) });
+      for (let i = 0; i < 12; i++) burst(s, { type: "lowpass", freq: 300, level: rand(0.2, 0.5), dur: 0.05, t: t + rand(0, 2.5) });
+    },
     tidalwave(s) {
       const t = ctx.currentTime, crash = t + 0.8, dest = lowBus(s);
       whoosh(s, 150, 900, 0.9, 0.35);
       burst(s, { color: "brown", type: "lowpass", freq: 400, level: 1.3, dur: 1.4, t: crash, dest });
       tone(s, { freq: 80, to: 40, level: 0.4, attack: 0.02, dur: 1, t: crash, dest });
       burst(s, { color: "pink", type: "highpass", freq: 1800, level: 0.3, dur: 2, t: crash + 0.05, dest: rolling(s, Math.random() < 0.5 ? -1 : 1, 2.5) });
+    },
+    earthquake(s) {
+      const t = ctx.currentTime, dest = lowBus(s);
+      rumble(s, 1.4, 3.5, { freq: 90, dest });
+      rumble(s, 0.8, 3, { freq: 200, delay: 0.3, dest });
+      tone(s, { freq: 45, to: 32, level: 0.5, attack: 0.3, dur: 3, t, dest });
+      for (let i = 0; i < 4; i++) crack(s, t + rand(0.3, 2.5), 0.6);
     },
     poisonspray(s) {
       const t = ctx.currentTime;
@@ -667,6 +689,14 @@ const Sound = (() => {
         tone(s, { freq: 700, to: 2600, type: "triangle", level: 0.06, attack: 0.01, dur: 0.15, pan, t: t + dt });
         burst(s, { type: "bandpass", freq: 1500, level: 0.4, dur: 0.06, pan, t: t + dt + 0.16 });
       });
+    },
+    viciousmockery(s) {
+      s.wet.gain.value = 0.6;
+      const t = ctx.currentTime;
+      for (let i = 0; i < 5; i++) {
+        tone(s, { freq: 520 - i * 40, to: 380 - i * 30, type: "sawtooth", level: 0.04, attack: 0.01, dur: 0.12, pan: rand(-0.7, 0.7), t: t + i * 0.16 });
+      }
+      whisper(s);
     },
     guidingbolt(s) {
       s.wet.gain.value = 0.7;

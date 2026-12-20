@@ -104,17 +104,26 @@ MOMENTS = {
     "magicmissile":  [(120, 80, 255, .08), (10, 0, 30, .1)] * 3 + [(60, 30, 160, .3), (15, 5, 40, .3)],
     "guidingbolt":   [(255, 250, 220, .08), (255, 255, 255, .1), (255, 220, 120, .3), (255, 200, 80, .4), (120, 90, 30, .4), (40, 30, 10, .4)],
     "chilltouch":    [(80, 140, 110, .15), (140, 200, 170, .2), (60, 110, 90, .3), (30, 60, 50, .4), (10, 20, 20, .5)],
+    "chainlightning": [(230, 240, 255, .05), (0, 0, 0, .03), (255, 255, 255, .05), (60, 80, 200, .1), (10, 15, 60, .3)],
+    "icestorm":      [(220, 240, 255, .04), (20, 40, 80, .09), (200, 230, 255, .03), (30, 60, 110, .13), (240, 250, 255, .04), (20, 40, 90, .07)] * 4
+                     + [(30, 70, 130, .4), (10, 25, 50, .5)],
+    "earthquake":    [(140, 70, 20, .08), (60, 25, 5, .06), (180, 90, 30, .07), (40, 15, 0, .09)] * 8 + [(80, 40, 10, .5), (25, 10, 0, .6)],
+    "viciousmockery": [(255, 0, 180, .1), (60, 0, 50, .08), (255, 40, 200, .1), (40, 0, 40, .08), (200, 0, 255, .15), (80, 0, 90, .3), (20, 0, 25, .4)],
 }
-# Seconds each lamp starts after its neighbour, so the moment travels around the room
-MOMENT_WAVES = {
-    "fireball": 0.12, "teleport": 0.07, "nat20": 0.08,
-    "lightningbolt": 0.05, "coneofcold": 0.1, "thunderwave": 0.06, "magicmissile": 0.1, "tidalwave": 0.15,
+# How a moment travels between lamps, with seconds per step: a wave goes round the room from lamp to lamp,
+# a chain jumps between them in random order, a scatter starts each lamp at a random moment within the time
+MOMENT_TRAVEL = {
+    "fireball": ("wave", .12), "teleport": ("wave", .07), "nat20": ("wave", .08),
+    "lightningbolt": ("wave", .05), "coneofcold": ("wave", .1), "thunderwave": ("wave", .06),
+    "magicmissile": ("wave", .1), "tidalwave": ("wave", .15),
+    "chainlightning": ("chain", .14), "icestorm": ("scatter", .4), "earthquake": ("scatter", .15),
 }
 MOMENT_NAMES = {
     "fireball": "Feuerball", "heal": "Heilung", "trap": "Falle", "teleport": "Teleport", "nat20": "Nat 20", "nat1": "Nat 1",
     "lightningbolt": "Blitz", "witchbolt": "Hexenblitz", "poisonspray": "Giftspritzer", "acidsplash": "Säurespritzer",
     "coneofcold": "Kältekegel", "tidalwave": "Flutwelle", "thunderwave": "Donnerwoge", "magicmissile": "Magisches Geschoss",
-    "guidingbolt": "Lenkendes Geschoss", "chilltouch": "Kalte Hand",
+    "guidingbolt": "Lenkendes Geschoss", "chilltouch": "Kalte Hand", "chainlightning": "Kettenblitz",
+    "icestorm": "Eissturm", "earthquake": "Erdbeben", "viciousmockery": "Gehässiger Spott",
 }
 COUNTDOWN_FINALE = [(255, 255, 255, .08), (255, 60, 0, .15), (255, 0, 0, .1), (0, 0, 0, .06), (255, 0, 0, .1), (120, 0, 0, .4), (40, 0, 0, .5)]
 
@@ -383,11 +392,11 @@ class Controller:
 
     def _play_moment(self, name: str) -> None:
         self.fade.cancel()
-        self.animation.start(self._run_moment, MOMENTS[name], MOMENT_WAVES.get(name, 0))
+        self.animation.start(self._run_moment, MOMENTS[name], MOMENT_TRAVEL.get(name))
 
-    def _run_moment(self, stop: threading.Event, steps: list, wave: float) -> None:
+    def _run_moment(self, stop: threading.Event, steps: list, travel: tuple | None) -> None:
         self.lamp.send(lamp.power(True), lamp.brightness(100))
-        if self._steps(stop, steps, wave):
+        if self._steps(stop, steps, travel):
             self._hand_back(stop)
 
     def _start_countdown(self, seconds: int) -> None:
@@ -416,13 +425,23 @@ class Controller:
         if self._steps(stop, COUNTDOWN_FINALE):
             self._hand_back(stop)
 
-    def _steps(self, stop: threading.Event, steps: list, wave: float = 0) -> bool:
-        """Plays (r, g, b, seconds) steps on every lamp; False if stopped on the way. With a wave, each lamp
-        starts `wave` seconds after its neighbour, from a random lamp in a random direction; lamps not yet
-        reached stay dark."""
+    def _delays(self, travel: tuple | None) -> list:
+        """Seconds each lamp starts late. A wave starts at a random lamp and goes round in a random direction."""
         n = self._lamp_count()
+        if travel is None:
+            return [0.0] * n
+        kind, gap = travel
+        if kind == "scatter":
+            return [random.uniform(0, gap) for _ in range(n)]
+        if kind == "chain":
+            return [i * gap for i in random.sample(range(n), n)]
         first, direction = random.randrange(n), random.choice((1, -1))
-        delays = [((i - first) * direction % n) * wave for i in range(n)]
+        return [((i - first) * direction % n) * gap for i in range(n)]
+
+    def _steps(self, stop: threading.Event, steps: list, travel: tuple | None = None) -> bool:
+        """Plays (r, g, b, seconds) steps on every lamp, all at once or travelling as in MOMENT_TRAVEL;
+        lamps not yet reached stay dark. False if stopped on the way."""
+        delays = self._delays(travel)
         length = sum(hold for *_, hold in steps) + max(delays)
         start, shown = time.monotonic(), None
         while (t := time.monotonic() - start) < length:
