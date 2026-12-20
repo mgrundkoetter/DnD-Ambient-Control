@@ -134,6 +134,7 @@
   .moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .moments .scene { aspect-ratio: 2.2; padding: 8px 10px; font-size: 13px; }
   .moments .blackout { border-color: var(--line); }
+  .spells-label { margin: 14px 0 6px; }
   .countdown { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
   .countdown .chips { margin: 0; }
   .countdown-label { width: 84px; color: var(--muted); font-size: 14px; }
@@ -277,6 +278,8 @@
 
 <h2 data-i18n="moments"></h2>
 <div class="moments" id="moments"></div>
+<div class="group-label spells-label" data-i18n="spells"></div>
+<div class="moments" id="spells"></div>
 <div class="countdown">
   <span class="countdown-label" data-i18n="countdown"></span>
   <div class="chips" id="countdown-chips"></div>
@@ -349,9 +352,19 @@ const EFFECTS = [
 ];
 const AMBIENCES = ["fire", "candle", "lightning", "heartbeat", "portal"];
 const AMBIENCE_SOUND = { fire: "kamin", candle: "kerzen", lightning: "gewitter", heartbeat: "herzschlag", portal: "portal" };
-const MOMENTS = ["fireball", "heal", "trap", "teleport", "nat20", "nat1"];
+const MOMENTS = ["heal", "trap", "teleport", "nat20", "nat1"];
+const SPELLS = ["fireball", "lightningbolt", "witchbolt", "thunderwave", "coneofcold", "poisonspray", "acidsplash", "magicmissile", "guidingbolt", "chilltouch"];
 const MOMENT_PREVIEW = {
   fireball: "radial-gradient(circle at 30% 70%, #ffd257, #f26a1b 35%, #5a1205 80%)",
+  lightningbolt: "linear-gradient(115deg, #0a1440 42%, #f4f7ff 49%, #8aa6ff 52%, #0a1440 58%)",
+  witchbolt: "repeating-linear-gradient(60deg, #2a0860 0 7px, #b070ff 7px 9px, #2a0860 9px 16px)",
+  thunderwave: "radial-gradient(circle, #fff 0 8%, #96aaff 22%, #1e1e64 45%, #0a0a28 80%)",
+  coneofcold: "radial-gradient(ellipse at 0% 50%, #e8faff, #64b4ff 35%, #0a1e3c 85%)",
+  poisonspray: "radial-gradient(circle at 35% 60%, #a0ff30, #3cb400 40%, #0a2800 85%)",
+  acidsplash: "radial-gradient(circle at 60% 40%, #f0ff50, #a0c800 35%, #283200 85%)",
+  magicmissile: "radial-gradient(circle at 25% 70%, #d0c0ff 0 5%, transparent 9%), radial-gradient(circle at 50% 40%, #d0c0ff 0 5%, transparent 9%), radial-gradient(circle at 75% 65%, #d0c0ff 0 5%, #5028c8 30%, #10052a 85%)",
+  guidingbolt: "radial-gradient(circle at 50% 50%, #fff 0 10%, #ffdc78 30%, #5a4410 85%)",
+  chilltouch: "radial-gradient(circle at 40% 60%, #c8f0dc, #508c6e 40%, #0a1a14 85%)",
   heal: "radial-gradient(circle at 50% 40%, #fff3b0, #d9a441 45%, #3a2a08 90%)",
   trap: "repeating-linear-gradient(135deg, #c0201a 0 10px, #1a0505 10px 20px)",
   teleport: "radial-gradient(circle, #f0e0ff 0 6%, #9600ff 35%, #14002a 80%)",
@@ -362,7 +375,7 @@ const COUNTDOWNS = [1, 3, 5, 10];
 
 // Lights that travel from lamp to lamp over USB-DMX; the lamp side holds the same lists
 
-const WANDERING_MOMENTS = ["fireball", "teleport", "nat20"];
+const WANDERING_MOMENTS = ["fireball", "teleport", "nat20", "lightningbolt", "coneofcold", "thunderwave", "magicmissile"];
 const WANDERING_AMBIENCES = ["lightning", "portal"];
 const wanders = s => s.kind === "ambience" ? WANDERING_AMBIENCES.includes(s.ambience)
   : s.kind === "effect" && s.effect < 0x95;  // jump, fade and pulse chase; strobes stay in step
@@ -678,15 +691,15 @@ function renderControls() {
     effects.append(label, chips);
   }
 
-  const moments = $("#moments");
-  moments.innerHTML = "";
-  for (const key of MOMENTS) {
+  const moments = $("#moments"), spells = $("#spells");
+  moments.innerHTML = spells.innerHTML = "";
+  for (const [grid, keys] of [[moments, MOMENTS], [spells, SPELLS]]) for (const key of keys) {
     const b = tile(t("moment." + key), MOMENT_PREVIEW[key], () => {
       Sound.moment(key);
       set({ moment: key });
     });
     if (WANDERING_MOMENTS.includes(key)) markWander(b);
-    moments.append(b);
+    grid.append(b);
   }
   const blackout = tile(t("blackout"), "#000", () => set({ on: false }));
   blackout.classList.add("blackout");

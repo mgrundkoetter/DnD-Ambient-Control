@@ -610,6 +610,72 @@ const Sound = (() => {
         tone(s, { freq, to, type: "sawtooth", level: 0.04, attack: 0.03, dur, t: t + dt });
       }
     },
+
+    // Spells
+
+    lightningbolt(s) {
+      const t = ctx.currentTime + 0.02;
+      crack(s, t, 1.5);
+      rip(s, t, 0.9);
+      boom(s, t + 0.05);
+      rumble(s, 0.8, 3, { freq: 160, delay: 0.2, dest: lowBus(s) });
+    },
+    witchbolt(s) {
+      const t = ctx.currentTime;
+      rip(s, t, 0.5);
+      tone(s, { freq: 110, to: 95, type: "sawtooth", level: 0.05, attack: 0.05, dur: 2.2, t });
+      tone(s, { freq: 223, to: 190, type: "square", level: 0.015, attack: 0.05, dur: 2.2, t });
+      for (let i = 0; i < 45; i++) crackle(s, 0.25, t + rand(0, 2.3));
+    },
+    poisonspray(s) {
+      const t = ctx.currentTime;
+      burst(s, { type: "highpass", freq: 2500, level: 0.35, dur: 0.9, pan: 0, t });
+      whoosh(s, 1200, 400, 1, 0.1);
+      [0.5, 0.9, 1.3].forEach(dt => s.timers.push(setTimeout(() => bubbles(s, 180, 500, 0.05), dt * 1000)));
+    },
+    acidsplash(s) {
+      const t = ctx.currentTime;
+      burst(s, { type: "lowpass", freq: 900, level: 0.6, dur: 0.25, pan: 0, t });
+      for (let i = 0; i < 60; i++) burst(s, { freq: rand(4000, 8000), level: rand(0.02, 0.08), dur: rand(0.005, 0.02), t: t + 0.15 + rand(0, 1.6) });
+    },
+    coneofcold(s) {
+      s.wet.gain.value = 0.6;
+      const t = ctx.currentTime;
+      whoosh(s, 4000, 700, 1.2, 0.25);
+      burst(s, { type: "highpass", freq: 5000, level: 0.12, dur: 1.3, pan: 0, t });
+      for (let i = 0; i < 8; i++) tone(s, { freq: rand(2500, 4200), level: 0.02, attack: 0.002, dur: rand(0.4, 1), pan: rand(-0.8, 0.8), t: t + 0.3 + rand(0, 0.8) });
+    },
+    thunderwave(s) {
+      const t = ctx.currentTime;
+      crack(s, t, 1.2);
+      boom(s, t + 0.02);
+      whoosh(s, 200, 1500, 0.6, 0.3, t + 0.05);
+      rumble(s, 0.7, 2, { freq: 120, delay: 0.15, dest: lowBus(s) });
+    },
+    magicmissile(s) {
+      s.wet.gain.value = 0.5;
+      const t = ctx.currentTime;
+      [0, 0.18, 0.36].forEach((dt, i) => {
+        const pan = (i - 1) * 0.6;
+        tone(s, { freq: 700, to: 2600, type: "triangle", level: 0.06, attack: 0.01, dur: 0.15, pan, t: t + dt });
+        burst(s, { type: "bandpass", freq: 1500, level: 0.4, dur: 0.06, pan, t: t + dt + 0.16 });
+      });
+    },
+    guidingbolt(s) {
+      s.wet.gain.value = 0.7;
+      const t = ctx.currentTime;
+      whoosh(s, 500, 4000, 0.4, 0.2);
+      [784, 988, 1175, 1568].forEach(freq => tone(s, { freq, level: 0.04, attack: 0.15, dur: 1.6, pan: rand(-0.4, 0.4), t: t + 0.35 }));
+      burst(s, { type: "lowpass", freq: 600, level: 0.5, dur: 0.3, pan: 0, t: t + 0.35 });
+    },
+    chilltouch(s) {
+      s.wet.gain.value = 0.8;
+      const t = ctx.currentTime;
+      tone(s, { freq: 220, to: 196, level: 0.05, attack: 0.3, dur: 1.8, t });
+      tone(s, { freq: 233, to: 207, level: 0.035, attack: 0.3, dur: 1.8, t });
+      whoosh(s, 1800, 500, 1.5, 0.12);
+      whisper(s);
+    },
   };
 
   const clockTick = (s, tock) => {

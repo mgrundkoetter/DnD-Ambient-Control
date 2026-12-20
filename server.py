@@ -92,10 +92,29 @@ MOMENTS = {
     "teleport": [(150, 0, 255, .07), (0, 0, 0, .05), (200, 100, 255, .07), (0, 0, 0, .05), (150, 0, 255, .1), (255, 255, 255, .08), (40, 0, 80, .3)],
     "nat20":    [(255, 200, 40, .1), (255, 255, 255, .08), (255, 180, 0, .12), (255, 255, 200, .08), (255, 200, 40, .4), (255, 160, 0, .5)],
     "nat1":     [(80, 80, 120, .4), (50, 50, 90, .4), (30, 30, 60, .5), (10, 10, 30, .6)],
+
+    # Spells, one per damage type
+    "lightningbolt": [(220, 230, 255, .05), (0, 0, 0, .04), (255, 255, 255, .06), (40, 60, 160, .08), (200, 220, 255, .05), (20, 30, 90, .3), (5, 10, 40, .4)],
+    "witchbolt":     [(170, 80, 255, .06), (60, 20, 160, .05), (220, 180, 255, .04), (90, 30, 200, .07)] * 5 + [(50, 10, 120, .3), (15, 0, 40, .4)],
+    "poisonspray":   [(60, 255, 0, .1), (120, 255, 20, .15), (80, 200, 0, .3), (50, 160, 10, .4), (30, 100, 0, .5), (10, 40, 0, .5)],
+    "acidsplash":    [(200, 255, 0, .08), (160, 220, 0, .12), (220, 255, 40, .06), (120, 180, 0, .3), (60, 90, 0, .4), (20, 30, 0, .4)],
+    "coneofcold":    [(200, 240, 255, .08), (120, 200, 255, .15), (60, 160, 255, .3), (40, 120, 220, .4), (20, 70, 140, .5), (10, 30, 60, .5)],
+    "thunderwave":   [(255, 255, 255, .06), (150, 170, 255, .1), (60, 70, 180, .2), (30, 30, 100, .3), (10, 10, 40, .4)],
+    "magicmissile":  [(120, 80, 255, .08), (10, 0, 30, .1)] * 3 + [(60, 30, 160, .3), (15, 5, 40, .3)],
+    "guidingbolt":   [(255, 250, 220, .08), (255, 255, 255, .1), (255, 220, 120, .3), (255, 200, 80, .4), (120, 90, 30, .4), (40, 30, 10, .4)],
+    "chilltouch":    [(80, 140, 110, .15), (140, 200, 170, .2), (60, 110, 90, .3), (30, 60, 50, .4), (10, 20, 20, .5)],
 }
 # Seconds each lamp starts after its neighbour, so the moment travels around the room
-MOMENT_WAVES = {"fireball": 0.12, "teleport": 0.07, "nat20": 0.08}
-MOMENT_NAMES = {"fireball": "Feuerball", "heal": "Heilung", "trap": "Falle", "teleport": "Teleport", "nat20": "Nat 20", "nat1": "Nat 1"}
+MOMENT_WAVES = {
+    "fireball": 0.12, "teleport": 0.07, "nat20": 0.08,
+    "lightningbolt": 0.05, "coneofcold": 0.1, "thunderwave": 0.06, "magicmissile": 0.1,
+}
+MOMENT_NAMES = {
+    "fireball": "Feuerball", "heal": "Heilung", "trap": "Falle", "teleport": "Teleport", "nat20": "Nat 20", "nat1": "Nat 1",
+    "lightningbolt": "Blitz", "witchbolt": "Hexenblitz", "poisonspray": "Giftspritzer", "acidsplash": "Säurespritzer",
+    "coneofcold": "Kältekegel", "thunderwave": "Donnerwoge", "magicmissile": "Magisches Geschoss",
+    "guidingbolt": "Lenkendes Geschoss", "chilltouch": "Kalte Hand",
+}
 COUNTDOWN_FINALE = [(255, 255, 255, .08), (255, 60, 0, .15), (255, 0, 0, .1), (0, 0, 0, .06), (255, 0, 0, .1), (120, 0, 0, .4), (40, 0, 0, .5)]
 
 
